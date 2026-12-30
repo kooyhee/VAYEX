@@ -140,6 +140,9 @@ function reportedModelKey(data) {
   const id = model?.id ?? model?.modelId;
   return model && typeof model.provider === 'string' && model.provider && typeof id === 'string' && id ? `${model.provider}/${id}` : null;
 }
+const RUNNING_PHASES = new Set(['답변 작성 중','도구 호출 준비 중','도구 실행 중','승인 대기','대화 압축 중','백그라운드 작업 대기']);
+/** Whether the core is working on a turn. A positive list: a refused or failed request names no running turn. */
+export function turnRunning(phase) { return RUNNING_PHASES.has(phase); }
 /** Correlated only: a response for another request can never confirm the selected route. */
 export function modelSwitchSettled(vm, frame) {
   const pending = vm.route.pending;
@@ -161,7 +164,7 @@ export function modelSwitchSettled(vm, frame) {
   vm.route.failure = reason;
   if (reported) vm.coreModel = reported;
   recordError(vm,'model_switch_failed',reason);
-  vm.phase = '모델 전환 실패';
+  if (!turnRunning(vm.phase)) vm.phase = '모델 전환 실패';
   return true;
 }
 /** Sending requires the exact selected model to have been confirmed on the live session. */
@@ -640,7 +643,8 @@ export function applyFrame(vm, frame) {
   const type = frameType(frame);
   if (type === 'bridge_connected') { vm.phase = '코어 준비 중'; if (typeof frame.sessionId === 'string' && frame.sessionId) vm.sessionId = frame.sessionId; }
   if (type === 'bridge_error') {
-    recordError(vm,frame.code,frame.message); vm.route.confirmed = null; vm.route.pending = null; vm.phase = '작업 중단';
+    recordError(vm,frame.code,frame.message); vm.route.confirmed = null; vm.route.pending = null;
+    if (!(frame.code === 'invalid_command' && turnRunning(vm.phase))) vm.phase = '작업 중단';
     if (terminalErrorCode(frame.code)) { vm.sessionFailed = true; vm.terminalError = { code:frame.code, message:frame.message }; }
     else if (frame.code === 'not_ready') { vm.sessionFailed = true; vm.terminalError = { code:frame.code, message:frame.message }; }
     return vm;
@@ -716,13 +720,13 @@ export function applyFrame(vm, frame) {
     const thinkingSettled = frame.command === 'set_thinking_level' && thinkingSwitchSettled(vm,frame);
     if (frame.command === 'set_model' && !switchSettled && frame.success === false && !vm.route.pending) {
       const reason = typeof frame.error === 'string' && frame.error ? frame.error : '코어가 모델 전환을 거절했습니다.';
-      vm.route.confirmed = null; vm.route.failure = reason; recordError(vm,'model_switch_failed',reason); vm.phase = '모델 전환 실패';
+      vm.route.confirmed = null; vm.route.failure = reason; recordError(vm,'model_switch_failed',reason); if (!turnRunning(vm.phase)) vm.phase = '모델 전환 실패';
     } else if (frame.command === 'set_thinking_level' && !thinkingSettled && frame.success === false && !vm.thinking.pending) {
       const reason = typeof frame.error === 'string' && frame.error ? frame.error : '코어가 추론 등급 변경을 거절했습니다.';
       vm.thinking.confirmed = null; vm.thinking.failure = reason; recordError(vm,'thinking_switch_failed',reason);
     } else if (frame.success === false && !switchSettled && !thinkingSettled && optionalCommands.includes(frame.command)) {
       capabilityMissing(vm,frame.command);
-    } else if (frame.success === false && !switchSettled && !thinkingSettled) { recordError(vm,frame.command === 'parse' ? 'parse_error' : 'command_refused',String(frame.error)); vm.phase = '요청 거절'; }
+    } else if (frame.success === false && !switchSettled && !thinkingSettled) { recordError(vm,frame.command === 'parse' ? 'parse_error' : 'command_refused',String(frame.error)); if (!turnRunning(vm.phase)) vm.phase = '요청 거절'; }
     else if (frame.command === 'get_available_thinking_levels' && frame.success === true) {
       const levels = Array.isArray(frame.data?.levels) ? frame.data.levels.filter(x => typeof x === 'string') : [];
       vm.thinking.available = levels;
@@ -991,4 +995,103 @@ export function transcriptSegments(entries) {
   }
   flushRun();
   return segments;
+}
+
+/* ---------------------------------------------------------- command center */
+export const AUTONOMY_PRESETS = Object.freeze(['careful','balanced','autopilot']);
+export const AMBIGUOUS_MODES = Object.freeze(['pseudonymize','block']);
+const text = value => typeof value === 'string' && value.trim() ? value.trim() : null;
+/** `null` means the reply is not a policy at all; a field the server omits stays null. */
+export function normalizeControlPolicy(payload) {
+  const raw = payload?.policy && typeof payload.policy === 'object' ? payload.policy : payload;
+  if (!raw || typeof raw !== 'object') return null;
+  const workspace = text(raw.workspace?.path ?? raw.workspace ?? raw.workspacePath);
+  const preset = text(raw.autonomyPreset ?? raw.autonomy ?? raw.preset)?.toLowerCase() ?? null;
+  const ambiguous = text(raw.ambiguousMode ?? raw.privacy?.ambiguousMode);
+  const revisionRaw = raw.revision ?? raw.rev ?? payload.revision;
+  const revision = Number.isSafeInteger(revisionRaw) ? revisionRaw : null;
+  if (workspace === null && preset === null && ambiguous === null && revision === null) return null;
+  const route = text(typeof raw.route === 'string' ? raw.route : raw.routeMode);
+  return {
+    workspace,
+    autonomy:AUTONOMY_PRESETS.includes(preset) ? preset : null,
+    route:['any_cloud','zdr_cloud','local_only'].includes(route) ? route : null,
+    ambiguousMode:AMBIGUOUS_MODES.includes(ambiguous) ? ambiguous : null,
+    revision
+  };
+}
+export function widgetEntries(vm) {
+  return Object.entries(vm?.widgets ?? {}).filter(([, lines]) => Array.isArray(lines) && lines.length);
+}
+/** Catalog commands the `/word` being typed can still complete to; prefix hits come first. */
+export function slashMatches(commands, input, limit = 8) {
+  const typed = /^\/(\S*)$/.exec(String(input ?? ''));
+  if (!typed) return [];
+  const needle = typed[1].toLowerCase(), prefix = [], inner = [], seen = new Set();
+  for (const entry of commands ?? []) {
+    const name = text(entry?.name)?.replace(/^\//, '');
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const at = name.toLowerCase().indexOf(needle);
+    if (at >= 0) (at === 0 ? prefix : inner).push({ name, description:text(entry.description) ?? '' });
+  }
+  return [...prefix, ...inner].slice(0, limit);
+}
+/** `null` when the reply carries no session list, i.e. the server has no session store. */
+export function normalizeSessionRecords(payload) {
+  const list = Array.isArray(payload) ? payload : payload?.sessions;
+  if (!Array.isArray(list)) return null;
+  const drafts = new Map(Array.isArray(payload.drafts)
+    ? payload.drafts.map(entry => [entry?.sessionId ?? entry?.id, entry?.draft ?? entry?.text])
+    : Object.entries(payload.drafts ?? {}));
+  const time = value => Number.isFinite(value) ? value : Date.parse(value) || 0;
+  return list.filter(item => text(item?.id)).map(item => {
+    const draft = item.draft || drafts.get(item.id);
+    return {
+      id:item.id,
+      title:text(item.title) ?? '새 작업',
+      createdAt:time(item.createdAt),
+      updatedAt:time(item.updatedAt),
+      draft:typeof draft === 'string' ? draft : ''
+    };
+  });
+}
+export function mergeSessionRecords(first, second, limit = 20) {
+  const byId = new Map();
+  for (const record of [...first, ...second]) {
+    const held = byId.get(record.id);
+    if (!held || record.updatedAt >= held.updatedAt) byId.set(record.id, record);
+  }
+  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
+}
+/** Only a real 404/ENOSNAPSHOT means "no snapshot"; everything else is a failed request. */
+export function requestFailure(what, { status = 0, code = null, error = null } = {}, { snapshot = false } = {}) {
+  if (code === 'ENOTASK') return `${what}: 작업을 찾을 수 없음 (HTTP ${status || 404}${error ? ` · ${error}` : ''})`;
+  if (snapshot && (status === 404 || code === 'ENOSNAPSHOT')) return `${what}: 스냅샷 없음 (HTTP ${status || 404})`;
+  const why = status ? `HTTP ${status}` : '네트워크 오류';
+  return `${what} 실패 (${why}${error ? ` · ${error}` : ''})`;
+}
+export function verifyReport(result) {
+  const labels = { passed:'통과', failed:'실패', timeout:'시간 초과', skipped:'건너뜀 (검증되지 않음)' };
+  if (!labels[result?.status]) return null;
+  return {
+    state:result.status,
+    label:labels[result.status],
+    command:text(result.command) ?? '실행한 명령 없음',
+    duration:Number.isFinite(result.durationMs) ? `${(result.durationMs / 1000).toFixed(2)}초` : '시간 미보고',
+    exit:Number.isInteger(result.exitCode) ? result.exitCode : null,
+    failed:result.status === 'failed' || result.status === 'timeout',
+    output:[result.stderr, result.stdout].filter(Boolean).join('\n').slice(-4000)
+  };
+}
+/** Runtime-reported USD and fixed-FX KRW estimates never share a row or a label. */
+export function costRows(tasks, overview) {
+  const rows = tasks.filter(task => Number.isFinite(task.cost) && task.cost > 0)
+    .map(task => ({ kind:'reported', label:`보고 비용 · ${task.name}`, value:`$${task.cost.toFixed(4)}` }));
+  if (overview?.totalTokens > 0) {
+    const won = value => Number.isFinite(value) ? `₩${value.toLocaleString('ko-KR')}` : '미집계';
+    rows.push({ kind:'estimated', label:'추정 · 고정 환율 · DX 누적 지출', value:won(overview.totalSpendKrw) });
+    rows.push({ kind:'estimated', label:'추정 · 기준 단가 대비 절감', value:won(overview.totalSavedKrw) });
+  }
+  return rows;
 }

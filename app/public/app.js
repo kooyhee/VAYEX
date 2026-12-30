@@ -1,4 +1,4 @@
-import { createViewModel, applyFrame, promptCommand, command, approvalCommand, approvalLabel, approvalChoices, defaultApprovalValue, approvalIsGlobal, approvalActionText, approvalReasonText, pendingApprovalTool, approvalPreview, resetRoute, setConsent, nextOrder, subagentsCommand, statsCommand, thinkingLabel, assistantNote, addPendingPrompt, transcriptEntries, transcriptSegments, sessionTokens, sessionCost, costLabel, decisionLabel, resolvedModel, sessionStatus, verifyStatement, privacyLine } from './protocol.js';
+import { createViewModel, applyFrame, promptCommand, command, approvalCommand, approvalLabel, approvalChoices, defaultApprovalValue, approvalIsGlobal, approvalActionText, approvalReasonText, pendingApprovalTool, approvalPreview, resetRoute, setConsent, nextOrder, subagentsCommand, statsCommand, thinkingLabel, assistantNote, addPendingPrompt, transcriptEntries, transcriptSegments, sessionTokens, sessionCost, costLabel, decisionLabel, resolvedModel, sessionStatus, verifyStatement, privacyLine, normalizeControlPolicy, widgetEntries, slashMatches, normalizeSessionRecords, mergeSessionRecords, requestFailure, verifyReport, costRows, turnRunning } from './protocol.js';
 import { createActivity, ingestFrame, markPrompt, markApprovalAnswered, timelineRows as actTimelineRows, eventDetail as actEventDetail, taskSummary as actTaskSummary, lanes as actLanes, formatElapsed, clock as actClock } from './activity.js';
 import { summarizeView, fetchInsight } from './insight.js';
 import { renderTaskGraph, renderCostChart, renderMemoryChart, memoryChartData } from './visualize.js';
@@ -160,10 +160,16 @@ function activateSession(current) {
   docServerRequest = null;
   $('prompt').value = current.composerDraft;
   if (!($('pane-visualize')?.hidden)) renderDocTab();
+  palette.open = false;
+  if (current.dormant) { current.dormant = false; connect(current); }
 }
-function newSession() {
-  const current = { key:crypto.randomUUID(), bridgeId:null, title:'새 작업', createdAt:Date.now(), vm:createViewModel(), activity:createActivity(), expandedEvents:new Set(), selectedEventKey:null, config:null, connection:null, refusal:null, socket:null, ready:false, route:defaultRoute ?? 'any_cloud', consent:operatorConsent, promptStarted:null, durationMs:null, timelineOpen:true, timelineMode:'journal', composerDraft:'', changeRows:new Map(), insightModel:null, insightFetching:false, insightRev:0, pageWork:0, pageWorkStartedAt:null, titleReqSeq:0, titleFetching:false, titlePromptRequested:false, titleSettledRequested:false, titlePendingRefresh:false, titleResolved:false, titleSettled:false, titleRevision:'', titleTier:null, gateIndex:0, gateShownId:null, gateField:null };
+function createSession(record) {
+  const current = { key:record?.id ?? crypto.randomUUID(), bridgeId:null, title:record?.title ?? '새 작업', createdAt:record?.createdAt || Date.now(), vm:createViewModel(), activity:createActivity(), expandedEvents:new Set(), selectedEventKey:null, config:null, connection:null, refusal:null, socket:null, ready:false, route:defaultRoute ?? 'any_cloud', consent:operatorConsent, promptStarted:null, durationMs:null, timelineOpen:true, timelineMode:'journal', composerDraft:record?.draft ?? '', updatedAt:record?.updatedAt ?? 0, savedSignature:recordSignature(record?.title ?? '새 작업', record?.draft ?? ''), persisted:!!record, dormant:false, changeRows:new Map(), insightModel:null, insightFetching:false, insightRev:0, pageWork:0, pageWorkStartedAt:null, titleReqSeq:0, titleFetching:false, titlePromptRequested:false, titleSettledRequested:false, titlePendingRefresh:false, titleResolved:false, titleSettled:false, titleRevision:'', titleTier:null, gateIndex:0, gateShownId:null, gateField:null };
   sessions.set(current.key,current);
+  return current;
+}
+function newSession(record) {
+  const current = createSession(record);
   const open = [...sessions.values()].filter(x => x.socket);
   if (open.length > 6) open[0].socket?.close();
   activateSession(current);
@@ -231,7 +237,7 @@ async function connect(current) {
     }
     applyFrame(current.vm,frame);
     if (!current.activity) current.activity = createActivity(current.createdAt);
-    ingestFrame(current.activity,frame,{ title:current.title, coreModel:current.vm.coreModel, remote:remoteTurn(current) });
+    ingestFrame(current.activity,frame,{ title:current.title, coreModel:current.vm.coreModel, remote:remoteTurn(current), running:turnRunning(current.vm.phase) });
     scheduleDocLive(current);
     pruneDrafts(current);
     if (frame.type === 'bridge_connected' && typeof frame.sessionId === 'string' && frame.sessionId) current.bridgeId = frame.sessionId;
@@ -358,6 +364,7 @@ function render() {
   renderApprovals();
   renderInspector();
   renderComposer();
+  renderCommandCenter();
 }
 
 function renderSessions() {
@@ -450,11 +457,11 @@ function renderHeader() {
   else if (routeGate(current)) { state = routeGate(current).state === 'consent' ? 'checking' : 'error'; text = routeGate(current).state === 'consent' ? '동의 필요' : routeGate(current).title; }
   else if (!current.ready) { state = vm?.error ? 'error' : 'checking'; text = vm?.error ? '브리지 오류' : '연결 확인 중'; }
   else {
-    const busy = !['입력 대기','턴 완료','에이전트 작업 완료','연결 준비'].includes(vm.phase);
+    const busy = turnRunning(vm.phase);
     ({ state, text } = sessionStatus({ approvals:vm.approvals.length, failed:vm.sessionFailed, blocked:!!promptBlockReason(current), busy, stage:act?.main?.stage || vm.phase, completed:act?.main?.status === 'done' }));
   }
   // Sub-chips only while a step is genuinely in flight; once settled the pill alone states the state.
-  const showSub = current?.ready && !['입력 대기','턴 완료','에이전트 작업 완료','연결 준비'].includes(vm?.phase ?? '');
+  const showSub = current?.ready && turnRunning(vm?.phase);
   stageChip.hidden = !showSub;
   runChip.hidden = !showSub;
   pill.dataset.state = state;
@@ -1843,7 +1850,7 @@ function renderComposer() {
     : '루프백 주소라고 해서 추론이 반드시 이 기기 안에서 이루어지는 것은 아닙니다. 이 페이지는 전달된 포트가 실제로 어디로 가는지 확인할 수 없습니다.';
 
   $('send').disabled = !!blocked || !!promptBlockReason(current);
-  const busy = current.ready && !['입력 대기','턴 완료','에이전트 작업 완료','연결 준비'].includes(vm.phase);
+  const busy = current.ready && turnRunning(vm.phase);
   $('abort').disabled = !busy;
   $('abort').hidden = !busy;
   const reason = promptBlockReason(current);
@@ -1954,7 +1961,7 @@ function pageWorkEnd(current) {
 }
 function coreWorkBusy(current) {
   const vm = current?.vm;
-  return !!current?.ready && !['입력 대기','턴 완료','에이전트 작업 완료','연결 준비'].includes(vm?.phase ?? '');
+  return !!current?.ready && turnRunning(vm?.phase);
 }
 /** True while this page is genuinely waiting on something it can name. */
 function pageWorkBusy(current) {
@@ -1986,10 +1993,10 @@ function renderTimelineBusy(busy) {
   if (busy && busyTicker === null) busyTicker = setInterval(paintBusyElapsed, 1000);
   else if (!busy && busyTicker !== null) { clearInterval(busyTicker); busyTicker = null; }
 }
-/** A page-started request begins or settles between renders; the card follows immediately. */
+/** A page-started request begins or settles between renders; the card and status bar follow immediately. */
 function syncWorkIndicator(current) {
   if (!current || activeKey !== current.key) return;
-  renderTimelineBusy(pageWorkBusy(current));
+  renderFooterMetrics(current);
 }
 
 /* --------------------------------------------------------------- interaction */
@@ -2904,16 +2911,7 @@ function renderDiffFileCard(file, taskId) {
   btnRevert.title = '이 파일만 원래대로 되돌리기';
   btnRevert.append(icon('ic-undo'));
   btnRevert.disabled = file.status === 'reverted';
-  btnRevert.addEventListener('click', async () => {
-    try {
-      const res = await fetch('/api/dx/snapshot/revert', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taskId, filePath: file.path })
-      });
-      if (res.ok) loadActiveDiff();
-    } catch {}
-  });
+  btnRevert.addEventListener('click', () => restoreSnapshot(`${file.path} 되돌리기`, '/api/dx/snapshot/revert', { taskId, filePath: file.path }));
 
   actions.append(btnRevert);
   head.append(badge, path, stat, actions);
@@ -2951,23 +2949,24 @@ async function loadActiveDiff() {
      the panel saying what is on screen. The previous task's cards are removed here so
      a mistyped id can never be mistaken for the diff that was just asked for, and the
      empty-state text replaces them inside #diff-files, the polite live region. */
+  $('diff-error').replaceChildren();
   const showDiffFailure = message => {
     activeDiffData = null;
     if (summary) summary.textContent = message;
     if (btnRollback) btnRollback.disabled = true;
     if (host) {
       host.replaceChildren();
-      host.append(el('p', 'agent-empty', message));
+      host.append(errorBanner(message, loadActiveDiff));
     }
   };
 
+  const reply = await requestJson(`/api/dx/snapshot/diff?taskId=${encodeURIComponent(taskId)}`);
+  if (!reply.ok) {
+    showDiffFailure(requestFailure(`작업 ID "${taskId}" diff 조회`, reply, { snapshot:true }));
+    return;
+  }
   try {
-    const res = await fetch(`/api/dx/snapshot/diff?taskId=${encodeURIComponent(taskId)}`);
-    if (!res.ok) {
-      showDiffFailure(`작업 ID "${taskId}"의 스냅샷 없음 (HTTP ${res.status})`);
-      return;
-    }
-    const data = await res.json();
+    const data = reply.data;
     activeDiffData = data;
     const files = data.files || [];
     if (summary) {
@@ -3003,17 +3002,10 @@ function initDiffPanel() {
     }
   });
 
-  $('diff-rollback')?.addEventListener('click', async () => {
+  $('diff-rollback')?.addEventListener('click', () => {
     const taskId = currentTaskId();
     if (!window.confirm?.(`작업 "${taskId}"의 모든 변경 사항을 원래대로 되돌리시겠습니까?`)) return;
-    try {
-      const res = await fetch('/api/dx/snapshot/rollback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taskId })
-      });
-      if (res.ok) loadActiveDiff();
-    } catch {}
+    restoreSnapshot('전체 되돌리기', '/api/dx/snapshot/rollback', { taskId });
   });
 
   $('review-form')?.addEventListener('submit', event => {
@@ -3039,23 +3031,15 @@ function initDiffPanel() {
 /* 5. Live Web Preview & Design Mode (Orca style) */
 let designModeActive = false;
 
-/** Inject the postMessage inspector into a same-origin preview frame by script tag,
- *  so the preview page keeps its own strict CSP: no inline eval, no parent DOM reads. */
+/** The preview document is sandboxed to an opaque origin; the inspector script is
+ *  injected by the server and the two sides coordinate only through postMessage. */
 function injectDesignInspector(iframe) {
   const note = $('preview-note');
   try {
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) return;
-    if (!doc.getElementById('omp-inspector-script')) {
-      const script = doc.createElement('script');
-      script.id = 'omp-inspector-script';
-      script.src = '/preview-inspector.js';
-      doc.documentElement.appendChild(script);
-    }
-    iframe.contentWindow?.postMessage({ type: 'omp:design-mode', enabled: designModeActive }, location.origin);
+    iframe.contentWindow?.postMessage({ type: 'omp:design-mode', enabled: designModeActive }, '*');
     if (note) note.textContent = '디자인 모드를 켜고 요소를 클릭하면 입력창에 수정 요청이 채워집니다.';
   } catch {
-    if (note) note.textContent = '미리보기 페이지가 같은 출처가 아니어서 요소 선택 검사기를 넣을 수 없습니다.';
+    if (note) note.textContent = '미리보기 페이지와 연결할 수 없습니다.';
   }
 }
 
@@ -3064,9 +3048,10 @@ function previewUrl() { return $('preview-url')?.value?.trim() || '/preview/inde
 function loadPreview(force = false) {
   const frame = $('preview-frame');
   if (!frame) return;
-  const target = previewUrl();
+  const target = URL.parse(previewUrl(), location.href);
+  if (!target || target.origin !== location.origin || !target.pathname.startsWith('/preview/')) return;
   if (force || !frame.getAttribute('src')) {
-    frame.setAttribute('src', target);
+    frame.src = target.href;
   }
 }
 
@@ -3081,10 +3066,7 @@ function setDesignMode(enabled) {
     tag.textContent = designModeActive ? '선택 모드' : '미리보기';
     tag.className = 'panel-tag' + (designModeActive ? ' active' : '');
   }
-  const frame = $('preview-frame');
-  try {
-    frame?.contentWindow?.postMessage({ type: 'omp:design-mode', enabled: designModeActive }, location.origin);
-  } catch {}
+  injectDesignInspector($('preview-frame'));
 }
 
 function handleElementSelected(data) {
@@ -3146,11 +3128,7 @@ function initLivePreview() {
 
   $('preview-reload')?.addEventListener('click', () => {
     if (!frame) return;
-    try {
-      frame.contentWindow?.location.reload();
-    } catch {
-      loadPreview(true);
-    }
+    loadPreview(true);
   });
 
   $('preview-url')?.addEventListener('keydown', event => {
@@ -3174,9 +3152,24 @@ function initLivePreview() {
   });
 
   window.addEventListener('message', event => {
-    if (event.data?.type !== 'omp:element-selected') return;
-    if (event.source !== frame?.contentWindow || event.origin !== location.origin) return;
-    handleElementSelected(event.data);
+    if (event.source !== frame?.contentWindow || event.origin !== 'null') return;
+    if (event.data?.type === 'omp:inspector-ready') {
+      injectDesignInspector(frame);
+      return;
+    }
+    if (event.data?.type === 'omp:design-mode-off') {
+      if (designModeActive) setDesignMode(false);
+      return;
+    }
+    const data = event.data;
+    if (!designModeActive || data?.type !== 'omp:element-selected') return;
+    const field = value => typeof value === 'string' && value.length <= 512 && !/[\r\n]/.test(value);
+    if (![data.tag, data.selector, data.text].every(field)) return;
+    for (const map of [data.attributes, data.styles]) {
+      if (!map || Object.getPrototypeOf(map) !== Object.prototype || Object.keys(map).length > 64 ||
+          !Object.entries(map).every(([key, value]) => field(key) && field(value))) return;
+    }
+    handleElementSelected(data);
   });
 }
 
@@ -3804,6 +3797,7 @@ async function renderStatsTab() {
   const act = current?.activity;
   if ($('pane-stats')) $('pane-stats').dataset.empty = String(!act?.events?.length && !vm?.usage?.seen);
 
+  const failures = [];
   // 1. Task Relationship Graph
   const graphStage = $('viz-graph');
   const graphEmpty = $('viz-graph-empty');
@@ -3842,20 +3836,20 @@ async function renderStatsTab() {
     if (!tasks.length) tasks.push({ name:'현재 세션', tokens:null, cost:null });
 
     let dxData = null;
-    try {
-      const dxRes = await fetch('/api/dx/cost/overview');
-      if (dxRes.ok) {
-        const overview = await dxRes.json();
-        if (overview?.totalTokens > 0) {
-          dxData = {
-            label:`플랫폼 누적: ${Math.round(overview.totalTokens).toLocaleString()} 토큰 (₩${(overview.totalSavedKrw ?? 0).toLocaleString()} 절감)`,
-            tokens:overview.totalTokens,
-            cost:overview.totalSpendKrw
-          };
-          if (costTag) costTag.textContent = 'DX 누적 연동';
-        }
-      }
-    } catch {}
+    const reply = await requestJson('/api/dx/cost/overview');
+    const overview = reply.ok ? reply.data : null;
+    if (!reply.ok) failures.push(requestFailure('비용 누적 조회', reply));
+    if (overview?.totalTokens > 0) {
+      // The KRW estimate stays out of the chart: its bars are on the reported-USD scale.
+      dxData = { label:`DX 누적: ${Math.round(overview.totalTokens).toLocaleString()} 토큰`, tokens:overview.totalTokens, cost:null };
+    }
+    if (costTag) costTag.textContent = dxData ? '보고 + 추정' : '로컬 보고';
+    $('viz-cost-rows').replaceChildren(...costRows(tasks, overview).map(row => {
+      const item = el('li');
+      item.dataset.kind = row.kind;
+      item.append(el('span','',row.label), el('span','mono',row.value));
+      return item;
+    }));
 
     const costSvg = document.createElementNS(NS, 'svg');
     renderCostChart(costSvg, { tasks, dx:dxData });
@@ -3866,14 +3860,14 @@ async function renderStatsTab() {
   const memoryStage = $('viz-memory');
   if (memoryStage) {
     let memStatus = memoryChartData(null);
-    try {
-      const memRes = await fetch('/api/memory/status');
-      if (memRes.ok) memStatus = memoryChartData(await memRes.json());
-    } catch {}
+    const reply = await requestJson('/api/memory/status');
+    if (reply.ok) memStatus = memoryChartData(reply.data);
+    else failures.push(requestFailure('메모리 상태 조회', reply));
     const memSvg = document.createElementNS(NS, 'svg');
     renderMemoryChart(memSvg, memStatus);
     memoryStage.replaceChildren(memSvg);
   }
+  $('stats-errors').replaceChildren(...failures.map(message => errorBanner(message, renderStatsTab)));
 }
 
 function initStatsPanel() {
@@ -3901,6 +3895,310 @@ function initConsentToggle() {
   });
 }
 
+/* 8. Command center: control strip, agent surfaces, DX finish loop, persisted sessions */
+async function requestJson(url, options) {
+  let res;
+  try { res = await fetch(url, options); } catch (error) { return { ok:false, status:0, data:null, error:error.message }; }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  return { ok:res.ok && data !== null, status:res.status, data, code:data?.code ?? null, error:data?.error ?? data?.message ?? (data === null ? '응답을 읽지 못했습니다' : null) };
+}
+const jsonRequest = (method, body, extra) => ({ method, headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body), ...extra });
+function errorBanner(message, retry) {
+  const box = el('div','error-banner');
+  box.setAttribute('role','alert');
+  box.append(el('span','',message));
+  if (retry) {
+    const button = el('button','btn small','다시 시도');
+    button.type = 'button';
+    button.addEventListener('click',retry);
+    box.append(button);
+  }
+  return box;
+}
+
+const AUTONOMY_KEY = 'student-omp:autonomy';
+const control = { policy:null, note:'', connected:false };
+const APPLIES_LATER = '정책을 저장했습니다. 새 작업부터 적용됩니다.';
+async function loadPolicy() {
+  const reply = await requestJson('/api/control/policy');
+  const policy = reply.ok ? normalizeControlPolicy(reply.data) : null;
+  control.connected = !!policy;
+  control.policy = policy;
+  control.note = policy ? '' : '제어 API에 연결되지 않아 설정이 서버에 적용되지 않습니다.';
+  renderControlStrip();
+}
+async function patchPolicy(patch) {
+  const reply = await requestJson('/api/control/policy', jsonRequest('POST', patch));
+  if (!reply.ok) {
+    control.note = requestFailure('정책 변경', reply);
+    renderControlStrip();
+    return false;
+  }
+  const policy = normalizeControlPolicy(reply.data);
+  if (!policy) { await loadPolicy(); return control.connected; }
+  control.policy = policy; control.connected = true; control.note = APPLIES_LATER;
+  renderControlStrip();
+  return true;
+}
+function renderControlStrip() {
+  const current = session(), policy = control.policy;
+  const workspace = $('cc-workspace');
+  workspace.textContent = policy?.workspace ?? '미확인';
+  workspace.title = policy?.workspace ? `${policy.workspace} · 눌러서 바꾸기` : '작업 공간 바꾸기';
+  $('cc-autonomy').value = policy?.autonomy ?? (control.connected ? 'autopilot' : safeStorageGet(AUTONOMY_KEY, 'autopilot'));
+  const routeNames = { any_cloud:'일반 클라우드', zdr_cloud:'저장 안 함 클라우드', local_only:'내 기기' };
+  const route = current?.route;
+  const gate = current && route !== 'local_only' && !current.consent ? ' · 동의 전 차단' : '';
+  $('cc-route').textContent = route ? `${routeNames[route] ?? route} (${route})${gate}` : '확인 중';
+  $('cc-route').title = policy?.route && policy.route !== route ? `서버 정책 경로: ${policy.route}` : '이 작업의 전송 경로';
+  const mode = policy?.ambiguousMode ?? null;
+  const toggle = $('cc-ambiguous');
+  toggle.textContent = mode === 'block' ? '엄격 차단' : mode === 'pseudonymize' ? '가명화 보호' : '처리 방식 미보고';
+  toggle.setAttribute('aria-pressed',String(mode === 'block'));
+  toggle.disabled = !control.connected;
+  const local = current?.config?.local;
+  $('cc-local').textContent = local?.available === true ? '로컬 모델 사용 가능' : local?.available === false ? '로컬 모델 없음' : '로컬 모델 미확인';
+  $('cc-local').title = local?.reason ?? '';
+  $('cc-rev').textContent = `rev ${policy?.revision ?? '—'}`;
+  $('cc-state').hidden = !control.note;
+  $('cc-state-text').textContent = control.note;
+  $('cc-retry').hidden = control.note === APPLIES_LATER;
+}
+function toggleWorkspaceForm(open) {
+  $('cc-workspace-form').hidden = !open;
+  $('cc-workspace').setAttribute('aria-expanded',String(open));
+  if (open) { $('cc-workspace-input').value = control.policy?.workspace ?? ''; $('cc-workspace-input').focus(); }
+  else $('cc-workspace').focus();
+}
+
+/* Widgets, notices and the slash palette show what the core sent in the view model. */
+const dismissedNotices = new WeakMap();
+const surfaceSignature = { widgets:'', notices:'' };
+function renderWidgets() {
+  const entries = widgetEntries(session()?.vm);
+  const signature = JSON.stringify(entries);
+  if (signature === surfaceSignature.widgets) return;
+  surfaceSignature.widgets = signature;
+  const tray = $('widget-tray');
+  tray.hidden = !entries.length;
+  tray.replaceChildren(...entries.map(([key, lines]) => {
+    const box = el('div','widget');
+    box.append(el('b','',key), el('pre','',lines.join('\n')));
+    return box;
+  }));
+}
+function renderNotices() {
+  const notices = session()?.vm.notices ?? [];
+  if (!dismissedNotices.has(notices)) dismissedNotices.set(notices, new Set());
+  const dismissed = dismissedNotices.get(notices);
+  const shown = notices.map((message, index) => ({ message, index })).filter(item => !dismissed.has(item.index)).slice(-4);
+  const signature = `${activeKey}|${shown.map(item => `${item.index}:${item.message}`).join('|')}`;
+  if (signature === surfaceSignature.notices) return;
+  surfaceSignature.notices = signature;
+  $('notice-stack').replaceChildren(...shown.map(item => {
+    const box = el('div','notice');
+    const close = el('button','icon-btn tiny');
+    close.type = 'button';
+    close.setAttribute('aria-label','알림 닫기');
+    close.append(icon('ic-x'));
+    close.addEventListener('click',() => { dismissed.add(item.index); renderNotices(); });
+    box.append(el('span','',item.message), close);
+    return box;
+  }));
+}
+const palette = { open:false, items:[], index:0, signature:'' };
+function renderPalette() {
+  const host = $('slash-palette');
+  palette.items = palette.open ? slashMatches(session()?.vm.commands, $('prompt').value) : [];
+  palette.index = Math.min(palette.index, Math.max(0, palette.items.length - 1));
+  const signature = `${palette.index}|${palette.items.map(item => item.name).join(' ')}`;
+  host.hidden = !palette.items.length;
+  if (!palette.items.length) $('prompt').removeAttribute('aria-activedescendant');
+  else $('prompt').setAttribute('aria-activedescendant',`slash-option-${palette.index}`);
+  if (signature === palette.signature) return;
+  palette.signature = signature;
+  host.replaceChildren(...palette.items.map((item, index) => {
+    const option = el('div','slash-option');
+    option.id = `slash-option-${index}`;
+    option.setAttribute('role','option');
+    option.setAttribute('aria-selected',String(index === palette.index));
+    option.append(el('span','mono',`/${item.name}`), el('small','',item.description));
+    option.addEventListener('mousedown',event => event.preventDefault());
+    option.addEventListener('click',() => applySlash(index));
+    return option;
+  }));
+  host.children[palette.index]?.scrollIntoView({ block:'nearest' });
+}
+function applySlash(index) {
+  const item = palette.items[index];
+  if (!item) return;
+  $('prompt').value = `/${item.name} `;
+  palette.open = false;
+  renderPalette();
+  $('prompt').focus();
+  scheduleSessionSave();
+}
+function renderCommandCenter() {
+  renderControlStrip();
+  renderWidgets();
+  renderNotices();
+  renderPalette();
+  scheduleSessionSave();
+}
+
+/* DX finish loop */
+let verifyRunning = false;
+async function runVerify() {
+  if (verifyRunning) return;
+  verifyRunning = true;
+  const host = $('verify-result');
+  $('verify-run').disabled = $('cc-verify').disabled = true;
+  host.replaceChildren(el('p','panel-sub','검증 실행 중…'));
+  const workspace = control.policy?.workspace;
+  const reply = await requestJson('/api/dx/verify/run', jsonRequest('POST', workspace ? { projectRoot:workspace } : {}));
+  verifyRunning = false;
+  $('verify-run').disabled = $('cc-verify').disabled = false;
+  const report = reply.ok ? verifyReport(reply.data) : null;
+  if (!report) { host.replaceChildren(errorBanner(requestFailure('자동 검증', reply), runVerify)); return; }
+  const status = el('p','verify-status',report.label);
+  status.dataset.state = report.state;
+  host.replaceChildren(status,
+    el('p','verify-meta mono',report.command),
+    el('p','verify-meta',`소요 ${report.duration}${report.exit === null ? '' : ` · 종료 코드 ${report.exit}`}`));
+  if (!report.failed) return;
+  if (report.output) host.append(el('pre','verify-output',report.output));
+  const explainHost = el('div','verify-explain');
+  host.append(explainHost);
+  explainFailure(explainHost, report.output || reply.data.summary || report.label, reply.data.explanation);
+}
+async function explainFailure(host, log, fallback) {
+  host.replaceChildren(el('p','panel-sub','오류 원인 분석 중…'));
+  const reply = await requestJson('/api/dx/explain-error', jsonRequest('POST', { error:log }));
+  const found = reply.ok && reply.data.cause ? reply.data : null;
+  host.replaceChildren();
+  if (!found) host.append(errorBanner(requestFailure('오류 설명', reply), () => explainFailure(host, log, fallback)));
+  const shown = found ?? fallback;
+  if (!shown?.cause) return;
+  host.append(el('p','verify-status',shown.categoryLabel ?? '원인'), el('p','verify-meta',shown.cause), el('p','verify-meta',`해결 방법: ${shown.fix ?? '미보고'}`));
+}
+async function restoreSnapshot(what, path, body) {
+  $('diff-error').replaceChildren();
+  const reply = await requestJson(path, jsonRequest('POST', body));
+  if (!reply.ok) { $('diff-error').replaceChildren(errorBanner(requestFailure(what, reply, { snapshot:true }), () => restoreSnapshot(what, path, body))); return; }
+  loadActiveDiff();
+}
+
+/* Sessions: metadata and drafts only. Consent and transcripts are never persisted. */
+const SESSION_KEY = 'student-omp:sessions';
+let serverSessions = false;
+let sessionSaveTimer = null;
+function readStoredSessions() {
+  try {
+    const stored = JSON.parse(safeStorageGet(SESSION_KEY, 'null'));
+    return { activeId:stored?.activeId ?? null, sessions:normalizeSessionRecords(stored) ?? [] };
+  } catch { return { activeId:null, sessions:[] }; }
+}
+const recordSignature = (title, draft) => `${title}\n${draft}`;
+function saveSessions() {
+  clearTimeout(sessionSaveTimer);
+  sessionSaveTimer = null;
+  const records = [], changed = [], emptied = [];
+  let activeId = null;
+  for (const item of sessions.values()) {
+    const draft = item.key === activeKey ? $('prompt').value : item.composerDraft;
+    const signature = recordSignature(item.title, draft);
+    const dirty = signature !== item.savedSignature;
+    if (dirty) { item.savedSignature = signature; item.updatedAt = Date.now(); }
+    const record = { id:item.key, title:item.title, createdAt:item.createdAt, updatedAt:item.updatedAt, draft };
+    const meaningful = item.title !== '새 작업' || !!draft.trim();
+    if (meaningful) { records.push(record); if (item.key === activeKey) activeId = item.key; }
+    if (dirty && meaningful) changed.push(record);
+    else if (dirty && item.persisted) emptied.push(item);
+    item.persisted = meaningful;
+  }
+  const others = readStoredSessions().sessions.filter(record => !sessions.has(record.id));
+  safeStorageSet(SESSION_KEY, JSON.stringify({ activeId, sessions:mergeSessionRecords(others, records) }));
+  if (!serverSessions) return;
+  for (const record of changed) {
+    requestJson('/api/control/sessions', jsonRequest('POST', record, { keepalive:true })).then(reply => {
+      if (reply.ok) return;
+      const item = sessions.get(record.id);
+      if (item) item.savedSignature = null;
+    });
+  }
+  for (const item of emptied) {
+    requestJson(`/api/control/sessions?id=${encodeURIComponent(item.key)}`, { method:'DELETE', keepalive:true }).then(reply => {
+      if (reply.ok || reply.status === 404) return;
+      item.persisted = true;
+      item.savedSignature = null;
+    });
+  }
+}
+function scheduleSessionSave() { sessionSaveTimer ??= setTimeout(saveSessions, 400); }
+async function syncServerSessions() {
+  const reply = await requestJson('/api/control/sessions');
+  const records = reply.ok ? normalizeSessionRecords(reply.data) : null;
+  if (!records) return;
+  serverSessions = true;
+  // Older stores can contain untitled connection records.
+  const tasks = records.filter(record => !['새 작업','새 대화'].includes(record.title) || record.draft.trim());
+  for (const record of mergeSessionRecords([], tasks)) {
+    const held = sessions.get(record.id);
+    if (!held) { createSession(record).dormant = true; continue; }
+    const draft = held.key === activeKey ? $('prompt').value : held.composerDraft;
+    if (record.updatedAt > held.updatedAt && !draft) {
+      held.composerDraft = record.draft;
+      if (held.key === activeKey) $('prompt').value = record.draft;
+    }
+  }
+  const active = sessions.get(reply.data.activeSessionId);
+  if (active && !restoredSession && !$('prompt').value) activateSession(active);
+  render();
+}
+let restoredSession = false;
+function bootSessions() {
+  const stored = readStoredSessions();
+  const active = stored.sessions.find(record => record.id === stored.activeId);
+  restoredSession = !!active;
+  for (const record of stored.sessions) if (record !== active) createSession(record).dormant = true;
+  newSession(active);
+}
+
+function initCommandCenter() {
+  $('cc-autonomy').addEventListener('change',event => {
+    const autonomy = event.target.value;
+    safeStorageSet(AUTONOMY_KEY, autonomy);
+    if (control.connected) patchPolicy({ preset:autonomy });
+  });
+  $('cc-ambiguous').addEventListener('click',() => patchPolicy({ ambiguousMode:control.policy?.ambiguousMode === 'block' ? 'pseudonymize' : 'block' }));
+  $('cc-workspace').addEventListener('click',() => toggleWorkspaceForm($('cc-workspace-form').hidden));
+  $('cc-workspace-cancel').addEventListener('click',() => toggleWorkspaceForm(false));
+  $('cc-workspace-form').addEventListener('submit',async event => {
+    event.preventDefault();
+    const workspace = $('cc-workspace-input').value.trim();
+    if (workspace && await patchPolicy({ workspace })) toggleWorkspaceForm(false);
+  });
+  $('cc-retry').addEventListener('click',loadPolicy);
+  $('verify-run').addEventListener('click',runVerify);
+  $('cc-verify').addEventListener('click',() => {
+    showInspector();
+    if (narrowShell.matches) setDrawer('inspector');
+    switchInspectorTab('diff');
+    runVerify();
+  });
+  $('prompt').addEventListener('input',() => { palette.open = true; palette.index = 0; renderPalette(); scheduleSessionSave(); });
+  $('prompt').addEventListener('blur',() => { palette.open = false; renderPalette(); });
+  $('prompt').addEventListener('keydown',event => {
+    if (!palette.items.length || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return;
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (step) { event.preventDefault(); palette.index = (palette.index + step + palette.items.length) % palette.items.length; renderPalette(); }
+    else if (!event.shiftKey && (event.key === 'Enter' || event.key === 'Tab')) { event.preventDefault(); applySlash(palette.index); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); palette.open = false; renderPalette(); }
+  });
+  window.addEventListener('pagehide',saveSessions);
+}
+
 // Boot workbench features
 initTheme();
 initResizablePanes();
@@ -3915,5 +4213,8 @@ initStatsPanel();
 initMemoryPanel();
 initQuickActions();
 initConsentToggle();
+initCommandCenter();
 
-newSession();
+bootSessions();
+loadPolicy();
+syncServerSessions();

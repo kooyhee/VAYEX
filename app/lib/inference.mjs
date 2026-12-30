@@ -29,13 +29,24 @@ import {
 export const runtimeProvider = 'harness-local';
 export const runtimeModel = 'auto';
 
-export function createInference({ raw, appRoot, stateDir, identity = 'local-user', sessions, env, stdout }) {
-  const parsed = parseConfig(raw, { baseDir:appRoot });
+function isLoopbackUrl(candidate) {
+  try {
+    let host = new URL(candidate).hostname.toLowerCase();
+    if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function createInference({ raw, appRoot, stateDir, identity = 'local-user', sessions, env, stdout, getPolicy = null, privacyGate = screenOutbound }) {
+  // The standalone gateway rejects local defaults; only the embedded harness serves them.
+  const localDefault = raw?.route?.default === 'local_only';
+  const parsed = parseConfig(localDefault ? { ...raw, route: {} } : raw, { baseDir:appRoot });
   if (parsed.logging.logRequestBodies) throw new Error('The local harness forbids prompt-body logging');
-  // The config file's `route.default` (e.g. `any_cloud`) is authoritative;
   // local_only requests still require a server_local upstream, and cloud routes
   // still require explicit session consent in `authorize()`.
-  const config = parsed;
+  const config = localDefault ? { ...parsed, route: { default: 'local_only' } } : parsed;
   resolveIdentity(config.quota.identityHeader,{ [config.quota.identityHeader]:identity });
   if (config.chatModels.length === 0) throw new Error('The local harness requires a configured chat upstream');
   const localModels = config.chatModels.filter(e => e.upstream.class === 'server_local');
@@ -116,6 +127,11 @@ export function createInference({ raw, appRoot, stateDir, identity = 'local-user
   //    or raw vault value survives).
   // 6. Response placeholders are restored in both assistant text and inside
   //    tool_calls[].function.arguments (non-streaming and SSE).
+  function resolveAmbiguousMode(matchingSession = null) {
+    const candidate = matchingSession?.ambiguousMode ?? getPolicy?.()?.ambiguousMode;
+    return candidate === 'pseudonymize' || candidate === 'block' ? candidate : 'block';
+  }
+
   async function maskedChatHandler(context) {
     const { req, res, body, helmet } = context;
     // Derive session ID strictly from authenticated server-side header, never from client body.user (A6)
@@ -123,6 +139,7 @@ export function createInference({ raw, appRoot, stateDir, identity = 'local-user
     const matchingSession = token ? [...sessions.values()].find(s => !s.stopped && !s.failed && s.token === token) : null;
     const sessionId = matchingSession ? matchingSession.id : (token || null);
     const privacyState = matchingSession?.privacyState || 'mask';
+    const ambiguousMode = resolveAmbiguousMode(matchingSession);
     const route = String(req.headers['x-route'] ?? (typeof body?.route === 'string' ? body.route : '')).toLowerCase() || 'local_only';
 
     // Cloud requests probe the remote decision plane after authorization.
@@ -132,7 +149,7 @@ export function createInference({ raw, appRoot, stateDir, identity = 'local-user
 
     // Unified pre-send gate: scanning, blocking secrets, pseudonymizing, and wire recheck.
     // privacyState may enforce stricter policy ('strict' vs 'mask'), but masking can NEVER be disabled on cloud routes.
-    const screenResult = await screenOutbound({ body, sessionId, route, purpose: 'chat', privacyState });
+    const screenResult = await privacyGate({ body, sessionId, route, purpose: 'chat', privacyState, ambiguousMode });
     if (screenResult.action === 'blocked') {
       helmet.logger.warn('privacy_guard_blocked', {
         session: sessionId,
@@ -257,7 +274,8 @@ export function createInference({ raw, appRoot, stateDir, identity = 'local-user
   }
 
   const handler = createGatewayHandler({
-    config,env,stdout,chatHandler: maskedChatHandler,privacyGate: screenOutbound,
+    config,env,stdout,chatHandler: maskedChatHandler,
+    privacyGate: (args) => privacyGate({ ambiguousMode: resolveAmbiguousMode(), ...args }),
     authorize({ req,body,identity:requestIdentity }) {
       const route = resolveRoute({ headerValue:req.headers['x-route'],bodyValue:body.route,config });
       const token = req.headers['x-app-session'];
@@ -304,11 +322,17 @@ export function createInference({ raw, appRoot, stateDir, identity = 'local-user
     if (backgroundConfig?.enabled) {
       const bgProvider = backgroundConfig.provider || 'harness-local-small';
       const bgModel = backgroundConfig.model || 'small-background';
+      const hasEndpoint = typeof backgroundConfig.endpoint === 'string' && backgroundConfig.endpoint.trim().length > 0;
+      const explicitOptOut = backgroundConfig.direct === true || backgroundConfig.bypassGateway === true || backgroundConfig.useGateway === false;
+      const externalEndpoint = hasEndpoint && !isLoopbackUrl(backgroundConfig.endpoint);
+      const routeViaGateway = backgroundConfig.useGateway === true || !hasEndpoint || (externalEndpoint && !explicitOptOut);
       providers[bgProvider] = {
-        baseUrl: backgroundConfig.endpoint || 'http://127.0.0.1:11434/v1',
+        baseUrl: routeViaGateway ? baseUrl : backgroundConfig.endpoint,
         api: 'openai-completions',
         auth: 'none',
-        headers: { 'x-route': existingRoute },
+        headers: routeViaGateway
+          ? { 'x-route': existingRoute, [config.quota.identityHeader]: 'OMP_BRIDGE_IDENTITY', 'x-app-session': 'OMP_BRIDGE_SESSION' }
+          : { 'x-route': existingRoute },
         models: [{
           id: bgModel,
           name: 'Harness small background model',
@@ -318,7 +342,6 @@ export function createInference({ raw, appRoot, stateDir, identity = 'local-user
         }]
       };
     }
-
     const models = { providers };
     writeFileSync(modelsFile,JSON.stringify(models,null,2) + '\n',{ mode:0o600 });
     endpoint = baseUrl;

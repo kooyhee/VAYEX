@@ -43,6 +43,9 @@
     Print the resolved runtime, config and exact command, then exit without
     starting anything.
 
+.PARAMETER NoBrowser
+    Do not open the workspace URL in the default browser after /healthz is ready.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File launch.ps1 -DryRun
 
@@ -54,9 +57,9 @@ param(
     [string]$ConfigFile = "",
     [int]$Port = 0,
     [switch]$Mock,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$NoBrowser
 )
-
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2.0
 
@@ -160,6 +163,29 @@ if ($resolvedConfig) {
 } else {
     Write-Host "  config  : app\config.json (bundled: local inference upstreams and route policy)" -ForegroundColor Yellow
 }
+# Centralized workspace/state env vars: the policy store's single workspace is the
+# core cwd and preview root, so a launcher-provided path is validated here before
+# the bridge can inherit a missing directory.
+$envWorkspace = ([string]$env:OMP_WORKSPACE).Trim()
+if ($envWorkspace) {
+    $workspaceCandidate = if ([System.IO.Path]::IsPathRooted($envWorkspace)) { $envWorkspace } else { Join-Path (Get-Location).Path $envWorkspace }
+    $resolvedWorkspace = [System.IO.Path]::GetFullPath($workspaceCandidate)
+    if (-not (Test-Path -LiteralPath $resolvedWorkspace -PathType Container)) {
+        Fail "OMP_WORKSPACE is not an existing directory" @($resolvedWorkspace, "point OMP_WORKSPACE at the workspace tree, or unset it to use the config value")
+    }
+    $env:OMP_WORKSPACE = $resolvedWorkspace
+    Write-Host "  workspace : $resolvedWorkspace"
+}
+$envStateDir = ([string]$env:OMP_STATE_DIR).Trim()
+if ($envStateDir) {
+    $stateCandidate = if ([System.IO.Path]::IsPathRooted($envStateDir)) { $envStateDir } else { Join-Path (Get-Location).Path $envStateDir }
+    $resolvedStateDir = [System.IO.Path]::GetFullPath($stateCandidate)
+    if ((Test-Path -LiteralPath $resolvedStateDir) -and -not (Test-Path -LiteralPath $resolvedStateDir -PathType Container)) {
+        Fail "OMP_STATE_DIR is not a directory" @($resolvedStateDir)
+    }
+    $env:OMP_STATE_DIR = $resolvedStateDir
+    Write-Host "  state   : $resolvedStateDir"
+}
 # 0 means "keep the bridge default"; anything else is a real port and must be one.
 if ($Port -gt 0) { Write-Host "  port    : $Port" }
 
@@ -180,8 +206,29 @@ if ($DryRun) {
 
 if ($resolvedConfig) { $env:OMP_CONFIG_FILE = $resolvedConfig } else { Remove-Item Env:\OMP_CONFIG_FILE -ErrorAction SilentlyContinue }
 if ($Port -gt 0) { $env:PORT = "$Port" }
+$effectivePort = if ($Port -gt 0) { $Port } elseif ($env:PORT -and ([int]::TryParse([string]$env:PORT, [ref]$null))) { [int]$env:PORT } else { 4317 }
+$workspaceUrl = "http://127.0.0.1:$effectivePort"
 Write-Host ""
 Push-Location -LiteralPath $appRoot
-try { & node @serverArgs }
+try {
+    if (-not $NoBrowser) {
+        $healthUrl = "$workspaceUrl/healthz"
+        Start-Job -ScriptBlock {
+            param($HealthCheckUrl, $TargetUrl)
+            $deadline = (Get-Date).AddSeconds(15)
+            while ((Get-Date) -lt $deadline) {
+                try {
+                    $resp = Invoke-WebRequest -Uri $HealthCheckUrl -UseBasicParsing -TimeoutSec 1
+                    if ($resp.StatusCode -eq 200) {
+                        Start-Process $TargetUrl | Out-Null
+                        return
+                    }
+                } catch {}
+                Start-Sleep -Milliseconds 250
+            }
+        } -ArgumentList $healthUrl, $workspaceUrl | Out-Null
+    }
+    & node @serverArgs
+}
 finally { Pop-Location }
 exit $LASTEXITCODE

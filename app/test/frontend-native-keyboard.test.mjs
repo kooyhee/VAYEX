@@ -133,7 +133,7 @@ test('Design mode: native Enter/Space activation stays native, Alt+Enter inspect
         script.onerror = () => reject(new Error('preview-inspector.js did not load'));
         document.documentElement.append(script);
       });
-      postMessage({ type: 'omp:design-mode', enabled: true }, location.origin);
+      postMessage({ type: 'omp:design-mode', enabled: true }, '*');
       await new Promise(resolve => setTimeout(resolve, 50));
       const box = document.getElementById('other').getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };

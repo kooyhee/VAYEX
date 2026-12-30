@@ -16,7 +16,7 @@ import { detectAll, AMBIGUOUS_HIGH, AMBIGUOUS_LOW } from './detectors.mjs';
 import { collectStrings, mapEnvelope } from './envelope.mjs';
 import { shieldRanges, shielded } from './shield.mjs';
 import { getVault, createVault } from './vault.mjs';
-import { maskString, restoreString } from './mask.mjs';
+import { maskString, restoreString, formForSpan } from './mask.mjs';
 import { probeSlm, verifyHighRisk, isAmbiguous } from './slm.mjs';
 import { emitEvent } from '../../gateway/lib/events.mjs';
 
@@ -140,14 +140,21 @@ function summarize(findings, extra = {}) {
 /**
  * Decide, mask and re-verify one outbound request.
  *
- * @param {{body:object, sessionId?:string|null, route?:string, purpose?:string}} input
+ * `ambiguousMode` picks what happens to an ambiguous high-risk span the stage-3
+ * model cannot verify (weights absent on a thin laptop): `'block'` (default)
+ * refuses the request; `'pseudonymize'` masks the span into the session vault
+ * and re-checks the serialized payload like any other masked send.
+ *
+ * @param {{body:object, sessionId?:string|null, route?:string, purpose?:string,
+ *   ambiguousMode?:'block'|'pseudonymize'}} input
  * @returns {Promise<{action:'sent'|'blocked', status:number, code:string|null, reason:string|null,
  *   body:object, report:object, sessionId:string|null} | {action:'send'} >}
  */
-export async function screenOutbound({ body = {}, sessionId = null, route = 'local_only', purpose = 'chat', privacyState = 'mask', allowStages = true, slmVerifier = null } = {}) {
+export async function screenOutbound({ body = {}, sessionId = null, route = 'local_only', purpose = 'chat', privacyState = 'mask', allowStages = true, slmVerifier = null, ambiguousMode = 'block' } = {}) {
   const startedAt = performance.now();
   const vault = getVault(sessionId);
   const findings = scanEnvelope(body, { route });
+  const pseudonymizeAmbiguous = ambiguousMode === 'pseudonymize';
 
   // On 'strict' privacyState, any sensitive finding (personal, credential, project) blocks outright
   if (privacyState === 'strict' && findings.length > 0) {
@@ -193,7 +200,10 @@ export async function screenOutbound({ body = {}, sessionId = null, route = 'loc
 
   // Fail closed: an ambiguous high-risk span in a national-ID or credential
   // context cannot be verified without the stage-3 model, and "probably fine"
-  // is not an acceptable verdict for a resident registration number.
+  // is not an acceptable verdict for a resident registration number. Under
+  // `ambiguousMode: 'pseudonymize'` the same span is masked into the vault and
+  // the serialized payload is re-checked below — never sent unmasked.
+  const ambiguousToPseudonymize = [];
   const highRisk = findings.filter((finding) => isAmbiguous(finding.score) && finding.risk === 'high');
   if (highRisk.length > 0 && allowStages) {
     const { unverifiable, stage } = await verifyHighRisk(findings, {
@@ -201,32 +211,38 @@ export async function screenOutbound({ body = {}, sessionId = null, route = 'loc
       verify: slmVerifier,
     });
     if (unverifiable.length > 0) {
-      const report = summarize(unverifiable, {
+      if (!pseudonymizeAmbiguous) {
+        const report = summarize(unverifiable, {
+          sessionId,
+          code: PRIVACY_CODES.unverifiable,
+          reason: stage?.status?.reason ?? 'slm_unavailable',
+          fingerprint: vault.fingerprint('unverifiable', ...unverifiable.map((finding) => finding.rule)),
+          latencyMs: performance.now() - startedAt,
+        });
+        privacyEvent('privacy.blocked', report);
+        return { action: 'blocked', status: PRIVACY_STATUS.blocked, code: PRIVACY_CODES.unverifiable, reason: 'unverifiable_high_risk', body, report, sessionId };
+      }
+      ambiguousToPseudonymize.push(...unverifiable);
+    }
+  } else if (highRisk.length > 0) {
+    if (!pseudonymizeAmbiguous) {
+      const report = summarize(highRisk, {
         sessionId,
         code: PRIVACY_CODES.unverifiable,
-        reason: stage?.status?.reason ?? 'slm_unavailable',
-        fingerprint: vault.fingerprint('unverifiable', ...unverifiable.map((finding) => finding.rule)),
+        reason: 'stages_disabled',
+        fingerprint: vault.fingerprint('unverifiable', ...highRisk.map((finding) => finding.rule)),
         latencyMs: performance.now() - startedAt,
       });
       privacyEvent('privacy.blocked', report);
       return { action: 'blocked', status: PRIVACY_STATUS.blocked, code: PRIVACY_CODES.unverifiable, reason: 'unverifiable_high_risk', body, report, sessionId };
     }
-  } else if (highRisk.length > 0) {
-    const report = summarize(highRisk, {
-      sessionId,
-      code: PRIVACY_CODES.unverifiable,
-      reason: 'stages_disabled',
-      fingerprint: vault.fingerprint('unverifiable', ...highRisk.map((finding) => finding.rule)),
-      latencyMs: performance.now() - startedAt,
-    });
-    privacyEvent('privacy.blocked', report);
-    return { action: 'blocked', status: PRIVACY_STATUS.blocked, code: PRIVACY_CODES.unverifiable, reason: 'unverifiable_high_risk', body, report, sessionId };
+    ambiguousToPseudonymize.push(...highRisk);
   }
 
   const hits = [];
   const valuesBefore = vault.entries().length;
-  const maskedTexts = [];
-  const maskedBody = mapEnvelope(body, (text, meta) => {
+  let maskedTexts = [];
+  let maskedBody = mapEnvelope(body, (text, meta) => {
     // The key is context: a value under `address`/`계좌번호` is an address/account
     // number even when the surrounding prose never says so. Detection reads the raw
     // key (`detectionHint`); only the sanitized `path` is ever published.
@@ -235,6 +251,36 @@ export async function screenOutbound({ body = {}, sessionId = null, route = 'loc
     maskedTexts.push(masked.text);
     return masked.text;
   });
+
+  let ambiguousPseudonymized = 0;
+  if (ambiguousToPseudonymize.length > 0) {
+    const ambiguousByValue = new Map();
+    for (const finding of ambiguousToPseudonymize) {
+      if (typeof finding.value !== 'string' || finding.value.length === 0) continue;
+      if (!ambiguousByValue.has(finding.value)) ambiguousByValue.set(finding.value, finding);
+    }
+    const surviving = [...ambiguousByValue.keys()].filter((raw) => maskedTexts.some((text) => text.includes(raw)));
+    if (surviving.length > 0) {
+      // The detector saw the span only with this slot's hint (or the span was not
+      // one maskString re-detected on its own): substitute it here, keeping the
+      // code form where the span is an identifier and the prose form elsewhere.
+      maskedBody = mapEnvelope(maskedBody, (text, meta) => {
+        let out = text;
+        for (const raw of surviving) {
+          const index = out.indexOf(raw);
+          if (index === -1) continue;
+          const finding = ambiguousByValue.get(raw);
+          const form = formForSpan(out, index, index + raw.length) === 'code' ? 'code' : 'prose';
+          const placeholder = vault.allocate(finding.rule, raw, { form, reserve: out });
+          hits.push({ rule: finding.rule, class: finding.class, risk: finding.risk, form, placeholder, path: meta.path });
+          out = out.split(raw).join(placeholder);
+        }
+        return out;
+      });
+      maskedTexts = collectStrings(maskedBody).map((slot) => slot.value);
+    }
+    ambiguousPseudonymized = [...ambiguousByValue.keys()].filter((raw) => !maskedTexts.some((text) => text.includes(raw))).length;
+  }
   // Values allocated for *this* payload are the ones whose absence proves the
   // masking worked; earlier turns' pseudonyms are out of scope.
   const requestValues = vault.entries().slice(valuesBefore).map((entry) => entry.value);
@@ -263,6 +309,7 @@ export async function screenOutbound({ body = {}, sessionId = null, route = 'loc
     fingerprint: vault.fingerprint('masked', ...hits.map((hit) => hit.rule), ...hits.map((hit) => hit.path)),
     latencyMs: performance.now() - startedAt,
     scanned: findings.length,
+    ...(pseudonymizeAmbiguous ? { ambiguousMode: 'pseudonymize', ambiguousPseudonymized } : {}),
   });
   if (hits.length > 0) privacyEvent('privacy.masked', report);
   return { action: 'sent', status: 200, code: null, reason: null, body: maskedBody, report, sessionId, vault };

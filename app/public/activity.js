@@ -299,6 +299,13 @@ function applyTaskFrame(activity, task, frame, now, ctx) {
     }
     case 'response': {
       const data = frame.data;
+      if (frame.command === 'prompt' && frame.success === false && task.stage === '요청 전달') {
+        // A prompt refused beside a running turn leaves that turn running.
+        if (ctx.running) { task.status = 'running'; task.stage = '답변 작성 중'; return; }
+        task.status = 'failed'; task.stage = '요청 거절'; task.endedAt = now;
+        push(activity, task, now, { kind:'failed', groupable:false, facts:{ message:clip(frame.error ?? '코어가 요청을 거절했습니다',200) } });
+        return;
+      }
       if (frame.success !== true || !data) return;
       if (frame.command === 'get_state') {
         if (data.model) task.model = `${data.model.provider ?? ''}/${data.model.id ?? ''}`;

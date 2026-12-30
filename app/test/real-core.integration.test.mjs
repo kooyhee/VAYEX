@@ -29,6 +29,17 @@ async function runBashProbe(f,c,directive) {
   return { end,text,modelText,requestBytes:withTool?.rawBytes ?? null };
 }
 
+test('real omp blocks a denied bash flag before approval or execution', { timeout:45000 }, async t => {
+  const f = await startRealFixture(); t.after(() => f.close());
+  const c = attach(f.url);
+  await c.until(frame => frame.type === 'bridge_ready');
+  const prompt = promptCommand('tool guardrail probe');
+  c.socket.send(JSON.stringify(prompt));
+  const result = await c.until(frame => frame.method === 'select' || frame.type === 'prompt_result');
+  assert.equal(result.type, 'prompt_result');
+  const messages = f.requests.flatMap(request => request.body?.messages ?? []);
+  assert.match(JSON.stringify(messages.filter(message => message.role === 'tool')), /destructive_flag/);
+});
 test('real Bun omp: negotiation, large get_state, recoverable parse/unknown errors, streaming and exact-label tool denial', { timeout:45000 },async t => {
   const f = await startRealFixture(); t.after(() => f.close());
   const c = attach(f.url); await c.until(x => x.type === 'bridge_ready' || x.type === 'bridge_error');

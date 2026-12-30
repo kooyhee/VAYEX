@@ -87,6 +87,8 @@
     styles.width = `${Math.round(rect.width)}px`;
     styles.height = `${Math.round(rect.height)}px`;
     const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    // The preview document is sandboxed to an opaque origin, so its own origin is
+    // the literal string "null". The parent validates event.source and event.origin.
     window.parent.postMessage({
       type: 'omp:element-selected',
       selector: selectorFor(el),
@@ -94,11 +96,11 @@
       text,
       attributes: attributesOf(el),
       styles
-    }, window.location.origin);
+    }, '*');
   }
 
   window.addEventListener('message', event => {
-    if (event.origin !== window.location.origin) return;
+    if (event.source !== window.parent) return;
     if (event.data?.type !== 'omp:design-mode') return;
     active = Boolean(event.data.enabled);
     if (!active) hide();
@@ -163,12 +165,27 @@
     capture(target);
   }, true);
 
+  // The bridge injects a <base>, which would resolve `#id` to another URL and reload the page.
+  window.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a[href^="#"]');
+    if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+    const hash = link.getAttribute('href');
+    event.preventDefault();
+    if (hash !== '#' && location.hash === hash) {
+      const rawId = hash.slice(1);
+      let id = rawId;
+      try { id = decodeURIComponent(rawId); } catch { /* malformed percent-escape: use the raw fragment */ }
+      document.getElementById(id)?.scrollIntoView();
+    } else location.hash = hash;
+  });
+
   window.addEventListener('keydown', event => {
     if (!active || event.key !== 'Escape') return;
     active = false;
     hide();
-    window.parent.postMessage({ type: 'omp:design-mode-off' }, window.location.origin);
+    window.parent.postMessage({ type: 'omp:design-mode-off' }, '*');
   }, true);
 
-  window.parent.postMessage({ type: 'omp:inspector-ready' }, window.location.origin);
+  window.parent.postMessage({ type: 'omp:inspector-ready' }, '*');
 })();

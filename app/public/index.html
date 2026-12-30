@@ -74,6 +74,7 @@
   </svg>
 
   <a class="skip-link" href="#prompt">입력창으로 바로 가기</a>
+  <div class="notice-stack" id="notice-stack" role="status" aria-label="알림"></div>
 
   <div class="app" id="app">
     <!-- Narrow-viewport drawers only: the light-dismiss surface behind an open panel.
@@ -99,7 +100,7 @@
         <button type="button" class="menu-row" id="menu-more"><svg class="ic"><use href="#ic-more"/></svg><span>더 보기</span></button>
       </nav>
 
-      <div class="recent-head"><span class="recent-label">최근 작업</span><button type="button" class="link-btn" id="recent-select" disabled title="작업을 한꺼번에 고르는 기능은 데스크톱 앱에만 있습니다.">선택</button></div>
+      <div class="recent-head"><span class="recent-label">최근 작업</span><button type="button" class="link-btn" id="recent-select" disabled hidden title="작업을 한꺼번에 고르는 기능은 데스크톱 앱에만 있습니다.">선택</button></div>
       <div class="recent-list" id="recent-list"></div>
 
       <div class="sidebar-foot">
@@ -138,14 +139,39 @@
         </div>
       </header>
 
+      <div class="control-strip" id="control-strip" role="group" aria-label="중앙 제어">
+        <div class="cc-item cc-workspace">
+          <span class="cc-label">작업 공간</span>
+          <button type="button" class="cc-value mono" id="cc-workspace" aria-expanded="false" aria-controls="cc-workspace-form">미확인</button>
+        </div>
+        <label class="cc-item"><span class="cc-label">자율성</span>
+          <select id="cc-autonomy"><option value="careful">신중 · Careful</option><option value="balanced">균형 · Balanced</option><option value="autopilot" selected>자동 · Autopilot</option></select>
+        </label>
+        <div class="cc-item">
+          <span class="cc-label">경로·개인정보</span>
+          <span class="cc-value" id="cc-route">확인 중</span>
+          <button type="button" class="btn small" id="cc-ambiguous" aria-pressed="false" disabled title="애매한 개인정보를 가명화할지 차단할지 정합니다.">처리 방식 미보고</button>
+          <span class="cc-local" id="cc-local">로컬 모델 미확인</span>
+        </div>
+        <span class="panel-tag" id="cc-rev" title="정책 리비전">rev —</span>
+        <button type="button" class="btn small" id="cc-verify">자동 검증 실행</button>
+        <form class="cc-workspace-form" id="cc-workspace-form" autocomplete="off" hidden>
+          <label class="sr-only" for="cc-workspace-input">작업 공간 경로</label>
+          <input id="cc-workspace-input" class="mono" type="text" spellcheck="false" placeholder="작업 공간 절대 경로">
+          <button type="submit" class="btn small primary">적용</button>
+          <button type="button" class="btn small" id="cc-workspace-cancel">취소</button>
+        </form>
+        <div class="cc-state" id="cc-state" role="status" hidden><span id="cc-state-text"></span><button type="button" class="link-btn" id="cc-retry">다시 시도</button></div>
+      </div>
+
       <div class="center-body">
         <div class="thread" id="thread">
           <div class="chips" id="thread-chips">
             <button type="button" class="chip chip-project" id="thread-project"><span id="chip-project">로컬 하네스</span></button>
             <button type="button" class="icon-btn tiny" id="chip-more" aria-label="프로젝트 정보"><svg class="ic"><use href="#ic-more"/></svg></button>
-            <button type="button" class="icon-btn tiny" id="chip-add" aria-label="파일 첨부" disabled title="이 브리지는 파일 첨부를 지원하지 않습니다."><svg class="ic"><use href="#ic-plus"/></svg></button>
-            <button type="button" class="icon-btn tiny" id="chip-timer" aria-label="응답 시간" disabled title="응답에 걸린 시간은 위쪽에 표시합니다."><svg class="ic"><use href="#ic-timer"/></svg></button>
-            <button type="button" class="icon-btn tiny" id="chip-branch" aria-label="브랜치 목록" disabled title="브랜치 목록은 이 브리지에서 볼 수 없습니다."><svg class="ic"><use href="#ic-branch"/></svg></button>
+            <button type="button" class="icon-btn tiny" id="chip-add" aria-label="파일 첨부" disabled hidden title="이 브리지는 파일 첨부를 지원하지 않습니다."><svg class="ic"><use href="#ic-plus"/></svg></button>
+            <button type="button" class="icon-btn tiny" id="chip-timer" aria-label="응답 시간" disabled hidden title="응답에 걸린 시간은 위쪽에 표시합니다."><svg class="ic"><use href="#ic-timer"/></svg></button>
+            <button type="button" class="icon-btn tiny" id="chip-branch" aria-label="브랜치 목록" disabled hidden title="브랜치 목록은 이 브리지에서 볼 수 없습니다."><svg class="ic"><use href="#ic-branch"/></svg></button>
           </div>
           <div class="search-bar" id="search-bar" hidden>
             <svg class="ic"><use href="#ic-search"/></svg>
@@ -211,9 +237,11 @@
       </section>
 
       <div class="composer-area">
+        <div class="widget-tray" id="widget-tray" aria-label="에이전트 위젯" hidden></div>
+        <div class="slash-palette" id="slash-palette" role="listbox" aria-label="슬래시 명령" hidden></div>
         <form id="composer" class="composer" autocomplete="off">
           <label class="sr-only" for="prompt">요청 내용</label>
-          <textarea id="prompt" rows="2" placeholder="요청을 입력하세요" required></textarea>
+          <textarea id="prompt" rows="2" placeholder="요청을 입력하세요" aria-controls="slash-palette" required></textarea>
           <p id="send-reason" class="send-reason" role="status" hidden></p>
           <div class="composer-row">
             <button type="button" class="icon-btn round" id="composer-add" aria-label="파일 첨부" title="이 브리지는 파일 첨부를 지원하지 않습니다." disabled><svg class="ic"><use href="#ic-plus"/></svg></button>
@@ -313,13 +341,13 @@
         </section>
 
         <section class="panel" id="card-running">
-          <div class="panel-head"><span class="panel-title"><svg class="ic"><use href="#ic-branch"/></svg>실행 중인 작업</span><button type="button" class="link-btn" id="running-manage" disabled title="하위 에이전트는 이 페이지에서 제어할 수 없습니다.">관리</button></div>
+          <div class="panel-head"><span class="panel-title"><svg class="ic"><use href="#ic-branch"/></svg>실행 중인 작업</span><button type="button" class="link-btn" id="running-manage" disabled hidden title="하위 에이전트는 이 페이지에서 제어할 수 없습니다.">관리</button></div>
           <p class="panel-sub"><span id="running-count">없음</span></p>
           <ul class="run-list" id="running-rows"></ul>
         </section>
 
         <section class="panel" id="card-mcp">
-          <div class="panel-head"><span class="panel-title"><svg class="ic"><use href="#ic-server"/></svg>MCP 서버</span><button type="button" class="link-btn" id="mcp-manage" disabled title="MCP 서버는 이 페이지에서 켜고 끌 수 없습니다.">관리</button></div>
+          <div class="panel-head"><span class="panel-title"><svg class="ic"><use href="#ic-server"/></svg>MCP 서버</span><button type="button" class="link-btn" id="mcp-manage" disabled hidden title="MCP 서버는 이 페이지에서 켜고 끌 수 없습니다.">관리</button></div>
           <ul class="mcp-list" id="mcp-rows"></ul>
         </section>
 
@@ -361,6 +389,13 @@
           <p class="panel-sub" id="changes-count">바뀐 파일 없음</p>
           <ul class="file-list" id="changes-rows"></ul>
         </section>
+        <section class="panel" id="card-verify">
+          <div class="panel-head">
+            <span class="panel-title"><svg class="ic"><use href="#ic-check"/></svg>자동 검증</span>
+            <button type="button" class="btn small primary" id="verify-run">자동 검증 실행</button>
+          </div>
+          <div id="verify-result" aria-live="polite"><p class="panel-sub">아직 검증을 실행하지 않았습니다.</p></div>
+        </section>
         <section class="panel diff-panel">
           <div class="panel-head">
             <span class="panel-title"><svg class="ic"><use href="#ic-diff"/></svg>Diff 검토</span>
@@ -375,6 +410,7 @@
           <div class="diff-toolbar">
             <button type="button" class="btn small reject" id="diff-rollback" disabled><svg class="ic"><use href="#ic-undo"/></svg>전체 되돌리기</button>
           </div>
+          <div id="diff-error"></div>
           <div class="diff-files" id="diff-files" aria-live="polite">
             <p class="agent-empty">아직 불러온 diff가 없습니다. 작업 ID로 DX 백엔드의 스냅샷을 확인하세요.</p>
           </div>
@@ -405,7 +441,7 @@
             <button type="button" class="link-btn" id="design-clear">선택 해제</button>
           </div>
           <div class="preview-stage" id="preview-stage">
-            <iframe id="preview-frame" title="프로젝트 실시간 미리보기"></iframe>
+            <iframe id="preview-frame" title="프로젝트 실시간 미리보기" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
           </div>
           <p class="preview-note" id="preview-note">경로를 열면 그 화면이 표시됩니다. 디자인 모드를 켜고 요소를 클릭하거나, Tab으로 요소에 초점을 옮긴 뒤 Alt+Enter를 누르면 선택한 요소의 선택자와 속성이 입력창에 채워집니다.</p>
           <div class="inspect-result" id="inspect-result" hidden>
@@ -441,6 +477,7 @@
       </div>
 
       <div class="inspector-scroll viz-stats-pane" id="pane-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+        <div id="stats-errors"></div>
         <section class="panel viz-panel">
           <div class="panel-head">
             <span class="panel-title"><svg class="ic"><use href="#ic-graph"/></svg>작업 관계도</span>
@@ -452,7 +489,8 @@
         <section class="panel viz-panel">
           <div class="panel-head"><span class="panel-title"><svg class="ic"><use href="#ic-gauge"/></svg>비용·토큰</span><span class="panel-tag" id="viz-cost-tag">로컬 보고</span></div>
           <div class="viz-stage" id="viz-cost" aria-label="작업별 토큰과 비용 막대 차트"></div>
-          <p class="viz-note" id="viz-cost-note">토큰과 비용은 브리지가 보고한 값만 씁니다.</p>
+          <ul class="cost-rows" id="viz-cost-rows" aria-label="보고 비용과 추정 비용"></ul>
+          <p class="viz-note" id="viz-cost-note">보고 비용(USD)과 추정·고정 환율 값(₩)은 따로 표시합니다.</p>
         </section>
         <section class="panel viz-panel">
           <div class="panel-head"><span class="panel-title"><svg class="ic"><use href="#ic-memory"/></svg>메모리 구성</span></div>

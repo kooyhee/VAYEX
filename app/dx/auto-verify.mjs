@@ -25,6 +25,26 @@ function stripAnsi(str) {
  *   timedOut: boolean
  * }>}
  */
+const SENSITIVE_ENV_KEY_PATTERNS = [
+  /KEY/i,
+  /TOKEN/i,
+  /SECRET/i,
+  /PASSWORD/i,
+  /^AWS_/i,
+  /^OPENAI_/i,
+  /^ANTHROPIC_/i,
+];
+
+export function scrubSensitiveEnv(baseEnv = process.env, extraEnv = {}) {
+  const scrubbed = {};
+  for (const [key, value] of Object.entries({ ...baseEnv, ...extraEnv })) {
+    if (value === undefined) continue;
+    if (SENSITIVE_ENV_KEY_PATTERNS.some((pattern) => pattern.test(key))) continue;
+    scrubbed[key] = value;
+  }
+  return scrubbed;
+}
+
 function executeCommand(commandLine, cwd, timeoutMs = 30000, extraEnv = {}) {
   return new Promise((resolvePromise) => {
     const startTime = Date.now();
@@ -40,9 +60,11 @@ function executeCommand(commandLine, cwd, timeoutMs = 30000, extraEnv = {}) {
     const child = spawn(shell, shellArgs, {
       cwd,
       windowsHide: true,
-      env: { ...process.env, ...extraEnv }
+      // cmd.exe parses its own quoting; Node's default Windows escaping mangles
+      // inner quotes in `node -e "..."` and silently drops the script.
+      windowsVerbatimArguments: isWin,
+      env: scrubSensitiveEnv(process.env, extraEnv)
     });
-
     const timer = setTimeout(() => {
       timedOut = true;
       try {

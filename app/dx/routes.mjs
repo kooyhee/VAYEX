@@ -1,5 +1,6 @@
-import { resolve, join, relative } from 'node:path';
+import { resolve, join, relative, isAbsolute, sep } from 'node:path';
 import { detectProject } from './project-detect.mjs';
+import { resolveContainedPath } from './path-safety.mjs';
 import { SnapshotManager } from './snapshot-diff.mjs';
 import { runVerification } from './auto-verify.mjs';
 import { explainError } from './korean-error-explainer.mjs';
@@ -104,15 +105,17 @@ export function fileModifyingPaths(frame) {
  * @returns {object} Router instance with `handle(req, res)` method
  */
 export function createDxRouter(options = {}) {
-  const projectRoot = resolve(options.projectRoot || process.cwd());
-  const stateDir = resolve(options.stateDir || join(projectRoot, 'data', 'dx'));
+  const initialProjectRoot = resolve(options.projectRoot || process.cwd());
+  const stateDir = resolve(options.stateDir || join(initialProjectRoot, 'data', 'dx'));
   // The tree the agent actually writes to, which is not necessarily the tree stack
   // detection reports on: snapshots and reverts must resolve against the former.
-  const editRoot = resolve(options.editRoot || projectRoot);
+  const initialEditRoot = resolve(options.editRoot || initialProjectRoot);
+  const getProjectRoot = typeof options.getProjectRoot === 'function' ? options.getProjectRoot : () => initialProjectRoot;
+  const getEditRoot = typeof options.getEditRoot === 'function' ? options.getEditRoot : () => initialEditRoot;
 
   const snapshotManager = new SnapshotManager({
     storageDir: join(stateDir, 'snapshots'),
-    projectRoot: editRoot
+    projectRoot: initialEditRoot
   });
 
   const taskResumeManager = new TaskResumeManager({
@@ -156,9 +159,10 @@ export function createDxRouter(options = {}) {
    * @param {object} frame core frame
    * @returns {Promise<Array<{ relativePath: string, existed: boolean }>>}
    */
-  async function noteFrame(sessionId, frame) {
+  async function noteFrame(sessionId, frame, sessionRoot = null) {
     const paths = fileModifyingPaths(frame);
     if (!paths.length || !sessionId) return [];
+    const editRoot = sessionRoot ?? getEditRoot();
     await initPromise;
     const recorded = [];
     for (const filePath of paths) {
@@ -166,10 +170,14 @@ export function createDxRouter(options = {}) {
         // The frame names the file the way the tool takes it: absolute, or relative to
         // the directory the agent runs in. `recordSnapshot` wants it relative to the
         // tree being edited, so the conversion happens once, here.
-        const relativeToEditRoot = relative(editRoot, resolve(editRoot, filePath));
+        const currentEditRoot = resolve(snapshotManager.taskRoots.get(String(sessionId)) ?? editRoot);
+        const relativeToEditRoot = relative(currentEditRoot, resolve(currentEditRoot, filePath));
         // A path outside the edited tree is not ours to snapshot or revert.
-        if (!relativeToEditRoot || relativeToEditRoot.startsWith('..')) continue;
-        recorded.push({ path: filePath, ...(await snapshotManager.recordSnapshot(String(sessionId), relativeToEditRoot)) });
+        if (!relativeToEditRoot || relativeToEditRoot === '..' || relativeToEditRoot.startsWith(`..${sep}`) || isAbsolute(relativeToEditRoot)) continue;
+        recorded.push({
+          path: filePath,
+          ...(await snapshotManager.recordSnapshot(String(sessionId), relativeToEditRoot, { root: currentEditRoot })),
+        });
       } catch {
         // A path the snapshot store cannot reach must not break the turn it describes.
       }
@@ -198,12 +206,11 @@ export function createDxRouter(options = {}) {
     try {
       // 1. Project auto-detection
       if (pathname === '/api/dx/project/detect' && req.method === 'GET') {
-        const targetPath = url.searchParams.get('path') || projectRoot;
+        const targetPath = url.searchParams.get('path') || getProjectRoot();
         const result = await detectProject(targetPath);
         sendJson(res, 200, result);
         return true;
       }
-
       // 2. Snapshot & Diff Preview
       if (pathname === '/api/dx/snapshot/record' && req.method === 'POST') {
         const body = await parseJsonBody(req);
@@ -211,7 +218,7 @@ export function createDxRouter(options = {}) {
           sendJson(res, 400, { error: 'taskId와 filePath는 필수입니다.' });
           return true;
         }
-        const record = await snapshotManager.recordSnapshot(body.taskId, body.filePath);
+        const record = await snapshotManager.recordSnapshot(body.taskId, body.filePath, { root: snapshotManager.taskRoots.get(body.taskId) ?? getEditRoot() });
         sendJson(res, 200, { success: true, ...record });
         return true;
       }
@@ -245,6 +252,12 @@ export function createDxRouter(options = {}) {
           sendJson(res, 400, { error: 'taskId는 필수입니다.' });
           return true;
         }
+        // An empty rollback is an answer only for a task someone knows; otherwise the id is wrong.
+        if (!snapshotManager.hasTask(body.taskId) && !options.isKnownTask?.(body.taskId)
+          && !(await taskResumeManager.getTaskState(body.taskId).then(() => true, () => false))) {
+          sendJson(res, 404, { error: `작업을 찾을 수 없습니다: ${body.taskId}`, code: 'ENOTASK' });
+          return true;
+        }
         const result = await snapshotManager.rollbackTask(body.taskId);
         sendJson(res, 200, result);
         return true;
@@ -253,18 +266,62 @@ export function createDxRouter(options = {}) {
       // 3. Auto-verify runner
       if (pathname === '/api/dx/verify/run' && req.method === 'POST') {
         const body = await parseJsonBody(req);
-        const targetRoot = body.projectRoot || projectRoot;
+        if (body.command !== undefined && body.command !== null && typeof body.command !== 'string') {
+          sendJson(res, 400, { error: 'invalid_verify_command' });
+          return true;
+        }
+        if (body.projectRoot !== undefined && body.projectRoot !== null && typeof body.projectRoot !== 'string') {
+          sendJson(res, 400, { error: 'invalid_project_root' });
+          return true;
+        }
+        const workspace = resolve(options.getWorkspace?.() ?? getProjectRoot());
+        const requestedRoot = resolve(workspace, body.projectRoot?.trim() || '.');
+        const targetRoot = await resolveContainedPath(workspace, requestedRoot, { allowEqual: true });
+        if (!targetRoot) {
+          sendJson(res, 403, {
+            error: 'verify_root_not_allowed',
+            message: '검증 대상 경로가 현재 작업 공간 밖에 있어 실행하지 않았습니다.',
+          });
+          return true;
+        }
+        const requestedCommand = typeof body.command === 'string' ? body.command.trim() : '';
+        if (requestedCommand) {
+          const detection = await detectProject(targetRoot);
+          const detectedCommands = new Set(
+            [detection.testCommand, detection.buildCommand, detection.devCommand].filter(Boolean)
+          );
+          const explicitAllowlist = new Set([
+            'node -v',
+            'node --version',
+            'npm test',
+            'npm run build',
+            'pnpm test',
+            'yarn test',
+            'bun test',
+            'pytest',
+            'cargo test',
+            'go test ./...',
+            ...(Array.isArray(options.verifyAllowlist) ? options.verifyAllowlist : []),
+          ]);
+          const hasShellMeta = /[;&|`$<>()\r\n]/.test(requestedCommand);
+          if (hasShellMeta || (!detectedCommands.has(requestedCommand) && !explicitAllowlist.has(requestedCommand))) {
+            sendJson(res, 403, {
+              error: 'verify_command_not_allowed',
+              message: `허용되지 않은 검증 명령입니다: ${requestedCommand}`,
+              allowedCommands: [...new Set([...detectedCommands, ...explicitAllowlist])],
+            });
+            return true;
+          }
+        }
         const result = await runVerification({
           projectRoot: targetRoot,
-          command: body.command,
+          command: requestedCommand || undefined,
           mode: body.mode || 'auto',
           timeoutMs: body.timeoutMs || 30000,
-          env: body.env || {}
         });
         sendJson(res, 200, result);
         return true;
       }
-
       // 4. Plain Korean Error Explainer
       if (pathname === '/api/dx/explain-error' && req.method === 'POST') {
         const body = await parseJsonBody(req);

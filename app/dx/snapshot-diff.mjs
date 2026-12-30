@@ -1,36 +1,13 @@
 import { readFile, writeFile, unlink, mkdir, rm, stat, readdir, realpath } from 'node:fs/promises';
-import { resolve, dirname, basename, join, relative, isAbsolute } from 'node:path';
+import { resolve, dirname, join, relative, isAbsolute } from 'node:path';
+import { realPathOf, isWithinRoot } from './path-safety.mjs';
 
 /** The task a read endpoint uses when the id was never recorded. Iterated, never written. */
 const NO_TASK = new Map();
 
-/**
- * Where `absPath` really is: every symlink and junction on the way resolved, with the
- * part that does not exist yet appended as written. Snapshotting a file the agent has not
- * created yet is the ordinary case, and `realpath` refuses a missing path, so the walk
- * stops at the deepest ancestor that does resolve.
- *
- * A purely lexical containment check is not enough on its own: `workspace/link/secret.txt`
- * reads as inside the tree while `link` is a junction to somewhere else, and every
- * read, restore and delete through it lands outside.
- *
- * @param {string} absPath
- * @returns {Promise<string|null>} the resolved path, or null when no ancestor resolves
- */
-async function realPathOf(absPath) {
-  const missing = [];
-  let probe = absPath;
-  for (;;) {
-    try {
-      const real = await realpath(probe);
-      return missing.length ? join(real, ...missing.reverse()) : real;
-    } catch {
-      const parent = dirname(probe);
-      if (parent === probe) return null;
-      missing.push(basename(probe));
-      probe = parent;
-    }
-  }
+function sameResolvedPath(a, b) {
+  const left = resolve(a), right = resolve(b);
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
 /**
@@ -236,6 +213,16 @@ export class SnapshotManager {
     this.projectRoot = resolve(projectRoot);
     // In-memory index of tasks: taskId -> Map(relativePath -> { exists, originalContent, status })
     this.tasks = new Map();
+    // Each task stays bound to the tree its paths were captured against.
+    this.taskRoots = new Map();
+    // Ids asked to record, including ones whose path was refused.
+    this.requested = new Set();
+  }
+
+  /** Whether the store has ever been told about this task. An unusable id is refused, not unknown. */
+  hasTask(taskId) {
+    this._taskDir(taskId);
+    return this.tasks.has(taskId) || this.taskRoots.has(taskId) || this.requested.has(taskId);
   }
 
   /**
@@ -290,8 +277,21 @@ export class SnapshotManager {
           timestamp: Number.isFinite(meta.timestamp) ? meta.timestamp : Date.now()
         });
       }
-      if (task.size > 0) this.tasks.set(taskId, task);
+      if (task.size > 0) {
+        // Never guess a legacy snapshot's target from the current workspace.
+        if (typeof manifest.root !== 'string' || !isAbsolute(manifest.root)) {
+          this.taskRoots.set(taskId, null);
+          continue;
+        }
+        this.tasks.set(taskId, task);
+        const taskRoot = resolve(manifest.root);
+        this.taskRoots.set(taskId, taskRoot);
+      }
     }
+  }
+
+  _rootFor(taskId) {
+    return this.taskRoots.get(taskId) ?? this.projectRoot;
   }
 
   /**
@@ -307,6 +307,7 @@ export class SnapshotManager {
     // directory it names, so the request answered 500 with an ENOENT from `mkdir`. A
     // task id is a session id or a caller's own label; anything past this is not one.
     if (id.length > 200) throw outsideRoot('스냅샷 저장소', id.slice(0, 40) + '…');
+    if (typeof taskId !== 'string' || /[\\/:]/.test(id)) throw outsideRoot('스냅샷 저장소', id);
     const dir = resolve(this.storageDir, id);
     const inside = relative(this.storageDir, dir);
     if (!id || !inside || inside.startsWith('..') || isAbsolute(inside)) throw outsideRoot('스냅샷 저장소', id);
@@ -344,23 +345,16 @@ export class SnapshotManager {
    * file on the machine. A path outside the tree being edited is not a snapshot candidate:
    * the tool-start hook already skipped those, and this is the same rule for every caller.
    */
-  _normalizePath(filePath) {
+  _normalizePath(filePath, root = this.projectRoot) {
     const raw = String(filePath ?? '');
-    const relPath = raw.startsWith(this.projectRoot)
-      ? relative(this.projectRoot, raw).replace(/\\/g, '/')
-      : raw.replace(/^[/\\]+/, '').replace(/\\/g, '/');
-    const inside = relative(this.projectRoot, resolve(this.projectRoot, relPath));
-    if (!inside || inside.startsWith('..') || isAbsolute(inside)) throw outsideRoot('프로젝트 루트', raw);
-    return relPath;
+    const rootResolved = resolve(root);
+    const candidate = isAbsolute(raw)
+      ? resolve(raw)
+      : resolve(rootResolved, raw.replace(/^[/\\]+/, ''));
+    if (!isWithinRoot(rootResolved, candidate)) throw outsideRoot('프로젝트 루트', raw);
+    return relative(rootResolved, candidate).replace(/\\/g, '/');
   }
 
-  /** The root as the filesystem sees it, so containment survives a symlinked project root. */
-  async _realRoot() {
-    if (this._rootReal === undefined) {
-      this._rootReal = await realpath(this.projectRoot).catch(() => this.projectRoot);
-    }
-    return this._rootReal;
-  }
 
   /**
    * `_normalizePath` decided the path lexically. That is not where the file lands: a
@@ -373,11 +367,9 @@ export class SnapshotManager {
    * @param {string} raw the caller's own value, for the refusal message
    * @returns {Promise<string>} relPath
    */
-  async _contained(relPath, raw) {
-    const realTarget = await realPathOf(resolve(this.projectRoot, relPath));
-    const root = await this._realRoot();
-    const inside = realTarget === null ? null : relative(root, realTarget);
-    if (!inside || inside.startsWith('..') || isAbsolute(inside)) throw outsideRoot('프로젝트 루트', raw);
+  async _contained(relPath, raw, root = this.projectRoot) {
+    const realTarget = await realPathOf(resolve(root, relPath));
+    if (!realTarget || !isWithinRoot(root, realTarget)) throw outsideRoot('프로젝트 루트', raw);
     return relPath;
   }
 
@@ -389,16 +381,25 @@ export class SnapshotManager {
    * @param {string} relativeOrAbsPath
    * @returns {Promise<{ relativePath: string, existed: boolean }>}
    */
-  async recordSnapshot(taskId, relativeOrAbsPath) {
-    const relPath = await this._contained(this._normalizePath(relativeOrAbsPath), relativeOrAbsPath);
+  async recordSnapshot(taskId, relativeOrAbsPath, options = {}) {
+    this._taskDir(taskId);
+    this.requested.add(taskId);
+    const requested = options.root ?? this._rootFor(taskId);
+    const root = await realpath(requested);
+    const relPath = await this._contained(this._normalizePath(relativeOrAbsPath, requested), relativeOrAbsPath, root);
+    const existingRoot = this.taskRoots.get(taskId);
+    if (existingRoot === null || (existingRoot && !sameResolvedPath(existingRoot, root))) {
+      throw outsideRoot('프로젝트 루트', requested);
+    }
     const task = this._ensureTask(taskId);
+    if (!this.taskRoots.has(taskId)) this.taskRoots.set(taskId, root);
 
     if (task.has(relPath)) {
       // Already snapshotted earlier in this task; keep initial original baseline
       return { relativePath: relPath, existed: task.get(relPath).exists };
     }
 
-    const absPath = resolve(this.projectRoot, relPath);
+    const absPath = resolve(root, relPath);
     let originalContent = null;
     let exists = false;
 
@@ -408,7 +409,8 @@ export class SnapshotManager {
         originalContent = await readFile(absPath, 'utf8');
         exists = true;
       }
-    } catch {
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
       exists = false;
       originalContent = null;
     }
@@ -424,12 +426,12 @@ export class SnapshotManager {
     task.set(relPath, entry);
 
     // Persist snapshot to disk
-    await this._persistEntry(taskId, entry);
+    await this._persistEntry(taskId, entry, root);
 
     return { relativePath: relPath, existed: exists };
   }
 
-  async _persistEntry(taskId, entry) {
+  async _persistEntry(taskId, entry, root = this._rootFor(taskId)) {
     const taskDir = this._taskDir(taskId);
     await mkdir(taskDir, { recursive: true });
     const metaFile = join(taskDir, 'manifest.json');
@@ -441,6 +443,10 @@ export class SnapshotManager {
     } catch {
       manifest = { taskId, createdAt: Date.now(), files: {} };
     }
+    if (!manifest || typeof manifest.files !== 'object' || manifest.files === null) {
+      manifest = { taskId, createdAt: Date.now(), files: {} };
+    }
+    manifest.root = resolve(root);
 
     manifest.files[entry.relativePath] = {
       exists: entry.exists,
@@ -478,12 +484,14 @@ export class SnapshotManager {
    */
   async getTaskDiff(taskId) {
     const task = this._taskFor(taskId);
+    const root = this._rootFor(taskId);
     const files = [];
     let totalAdditions = 0;
     let totalDeletions = 0;
 
     for (const [relPath, entry] of task.entries()) {
-      const absPath = resolve(this.projectRoot, relPath);
+      await this._contained(relPath, relPath, root);
+      const absPath = resolve(root, relPath);
       let currentContent = null;
       let currentExists = false;
 
@@ -536,7 +544,8 @@ export class SnapshotManager {
    * @returns {Promise<{ success: boolean, path: string, status: string, action: string }>}
    */
   async revertFile(taskId, relativeOrAbsPath) {
-    const relPath = await this._contained(this._normalizePath(relativeOrAbsPath), relativeOrAbsPath);
+    const root = this._rootFor(taskId);
+    const relPath = await this._contained(this._normalizePath(relativeOrAbsPath, root), relativeOrAbsPath, root);
     const task = this._taskFor(taskId);
     const entry = task.get(relPath);
 
@@ -548,7 +557,7 @@ export class SnapshotManager {
       throw error;
     }
 
-    const absPath = resolve(this.projectRoot, relPath);
+    const absPath = resolve(root, relPath);
 
     let action = 'restored';
     if (!entry.exists) {
@@ -567,7 +576,7 @@ export class SnapshotManager {
     }
 
     entry.status = 'reverted';
-    await this._persistEntry(taskId, entry);
+    await this._persistEntry(taskId, entry, root);
 
     return { success: true, path: relPath, status: 'reverted', action };
   }
@@ -595,6 +604,7 @@ export class SnapshotManager {
    */
   async cleanTask(taskId) {
     this.tasks.delete(taskId);
+    this.taskRoots.delete(taskId);
     const taskDir = this._taskDir(taskId);
     try {
       await rm(taskDir, { recursive: true, force: true });

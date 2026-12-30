@@ -2,12 +2,21 @@ import http from 'node:http';
 import { statSync, readFileSync, existsSync } from 'node:fs';
 import { readFile, writeFile, mkdir, readdir, stat, rename, unlink, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, relative, basename, isAbsolute } from 'node:path';
 import { upgrade } from './websocket.mjs';
 import { launchArguments, negotiation, isReady, readyLimits, negotiationResult, allowedCommand, FrameDecoder, physicalFrameLimit, logicalFrameLimit } from './public/protocol.js';
-
+import {
+  DEFAULT_AMBIGUOUS_MODE,
+  DEFAULT_PRESET,
+  DEFAULT_ROUTE,
+  checkTurnBudget,
+  createPolicyStore,
+  enforceCoreArgsPolicy,
+} from './control/policy.mjs';
+import { createSessionStore } from './control/sessions.mjs';
+import { createTurnStore } from './control/turns.mjs';
 // Privacy redaction: full sanitizer with deterministic fallback if privacy package is absent.
 let privacyModule = null;
 try {
@@ -279,13 +288,12 @@ function turnResultFrame(frame) {
  * @param {string[]} coreArgs
  * @returns {string[]}
  */
-export function resolveCoreArgs(coreArgs = []) {
-  return (coreArgs ?? []).map((arg, idx, arr) => {
-    if (idx > 0 && (arr[idx - 1] === '--config' || arr[idx - 1] === '--extension' || arr[idx - 1] === '-e') && typeof arg === 'string' && !arg.startsWith('-')) {
+export function resolveCoreArgs(coreArgs = [], policyOrPreset = DEFAULT_PRESET) {
+  return enforceCoreArgsPolicy(coreArgs, policyOrPreset, {
+    resolvePath: (arg) => {
       const candidates = [resolve(root, arg), resolve(root, '..', arg)];
       return candidates.find(candidate => existsSync(candidate)) ?? candidates[0];
-    }
-    return arg;
+    },
   });
 }
 export async function createBridge(options = {}) {
@@ -298,6 +306,42 @@ export async function createBridge(options = {}) {
   if (!Array.isArray(config.coreArgs) || !config.coreArgs.every(x => typeof x === 'string')) throw new Error('coreArgs must be an array of strings');
   if (!config.coreEnv || typeof config.coreEnv !== 'object' || !Object.values(config.coreEnv).every(x => typeof x === 'string')) throw new Error('coreEnv must contain string values');
   const sessions = new Map(), children = new Set();
+  const stateRoot = resolve(config.stateDir ?? resolve(root, 'data'));
+  const configuredCoreCwd = config.coreCwd ?? null;
+  const configuredPreviewRoot = config.previewRoot ?? null;
+  const explicitPolicyPreset = config.preset ?? config.control?.preset ?? null;
+  const initialPolicyPreset = explicitPolicyPreset ?? DEFAULT_PRESET;
+  const initialPolicyRoute = config.inference?.route?.default ?? DEFAULT_ROUTE;
+  const initialAmbiguousMode = config.privacy?.ambiguousMode ?? config.control?.ambiguousMode ?? DEFAULT_AMBIGUOUS_MODE;
+  const policyStore = createPolicyStore({
+    stateDir: stateRoot,
+    initialCoreCwd: configuredCoreCwd,
+    initialPreviewRoot: configuredPreviewRoot,
+    initialPreset: initialPolicyPreset,
+    initialPresetExplicit: explicitPolicyPreset !== null,
+    initialRoute: initialPolicyRoute,
+    initialAmbiguousMode,
+    validateWorkspaceDir: (dir) => {
+      if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+        const err = new Error(`Workspace directory does not exist: ${dir}`);
+        err.code = 'INVALID_WORKSPACE';
+        err.status = 400;
+        throw err;
+      }
+    },
+  });
+  const sessionStore = createSessionStore({
+    stateDir: stateRoot,
+    getPolicy: () => policyStore.get(),
+  });
+  const turnStore = createTurnStore({ stateDir: stateRoot });
+
+  function activeCoreCwd() {
+    return policyStore.get().coreCwd ?? root;
+  }
+  function activePreviewDir() {
+    return policyStore.get().previewRoot ?? resolve(root, '../booth/sample-project');
+  }
   // One memory database for both faces. `/api/memory` and the extension inside the
   // core child used to resolve their own defaults (`<stateDir>/memory` vs
   // `app/memory/data`), so the agent wrote rows the HTTP router never read. Both now
@@ -305,10 +349,18 @@ export async function createBridge(options = {}) {
   // variables `app/memory/config.mjs` already honors. An explicit
   // OMP_MEMORY_ROOT / OMP_MEMORY_DATA_DIR still wins for both, unchanged.
   const memoryRoot = resolve(process.env.OMP_MEMORY_ROOT ?? resolve(root, '..'));
-  const memoryDataDir = resolve(process.env.OMP_MEMORY_DATA_DIR ?? resolve(config.stateDir ?? resolve(root, 'data'), 'memory'));
-  const inference = config.inference ? (await import('./lib/inference.mjs')).createInference({
-    raw:config.inference,appRoot:root,stateDir:resolve(config.stateDir ?? resolve(root,'data')),
-    identity:config.identity ?? 'local-user',sessions,env:{ ...process.env,...config.coreEnv,...options.coreEnv },stdout:options.stdout
+  const memoryDataDir = resolve(process.env.OMP_MEMORY_DATA_DIR ?? resolve(stateRoot, 'memory'));
+  // An explicit state directory also holds the quota ledger, which the gateway would otherwise
+  // resolve against the app folder. An absolute ledger_path is its own explicit choice.
+  let inferenceRaw = config.inference;
+  const ledgerPath = inferenceRaw?.quota?.ledger_path ?? './data/quota-ledger.json';
+  if (inferenceRaw && config.stateDir && typeof ledgerPath === 'string' && !isAbsolute(ledgerPath)) {
+    inferenceRaw = { ...inferenceRaw, quota:{ ...inferenceRaw.quota, ledger_path:resolve(stateRoot, basename(ledgerPath)) } };
+  }
+  const inference = inferenceRaw ? (await import('./lib/inference.mjs')).createInference({
+    raw:inferenceRaw,appRoot:root,stateDir:stateRoot,
+    identity:config.identity ?? 'local-user',sessions,env:{ ...process.env,...config.coreEnv,...options.coreEnv },stdout:options.stdout,
+    getPolicy: () => policyStore.get(),
   }) : null;
   let closing = false;
   const assets = {
@@ -323,10 +375,15 @@ export async function createBridge(options = {}) {
     '/preview-inspector.js':['preview-inspector.js','text/javascript; charset=utf-8']
   };
   const sharedDxRouter = options.dxRouter ?? (await import('./dx/routes.mjs')).createDxRouter({
-    projectRoot: resolve(config.previewRoot ?? resolve(root, '../booth/sample-project')),
-    stateDir: resolve(config.stateDir ?? resolve(root, 'data'), 'dx'),
+    projectRoot: activePreviewDir(),
+    stateDir: resolve(stateRoot, 'dx'),
     // The agent edits the tree it runs in, not the preview root detection reports on.
-    editRoot: resolve(config.coreCwd ?? root),
+    editRoot: activeCoreCwd(),
+    getProjectRoot: () => activePreviewDir(),
+    getEditRoot: () => activeCoreCwd(),
+    // A conversation that never edited a file has no snapshots but is still a real task.
+    isKnownTask: id => sessions.has(id) || !!sessionStore.get(id),
+    getWorkspace: () => policyStore.get().workspace ?? activePreviewDir(),
     // A real turn reports its accounting as a gateway `llm_turn` event; the DX cost
     // overview reads that same stream so its figures are actual turns, not fixtures.
     eventsFrom: () => gatewayEvents.events({ type: 'llm_turn' }),
@@ -335,9 +392,7 @@ export async function createBridge(options = {}) {
       return getMemoryLayer({ root:memoryRoot, dataDir:memoryDataDir });
     }
   });
-  const previewDir = resolve(config.previewRoot ?? resolve(root, '../booth/sample-project'));
   // Deliverable documents live beside the rest of this app's state.
-  const stateRoot = resolve(config.stateDir ?? resolve(root, 'data'));
   const visualizeDir = resolve(stateRoot, 'visualizations');
   const safeName = value => String(value ?? 'session').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 64) || 'session';
   // A document version is named by the content hash; anything that is not one is
@@ -517,8 +572,58 @@ export async function createBridge(options = {}) {
    */
   function foreignOrigin(req) {
     const origin = req.headers.origin;
-    if (origin !== undefined) return !sameOrigins().includes(origin);
+    if (origin !== undefined) return origin === 'null' || !sameOrigins().includes(origin);
     return String(req.headers['sec-fetch-site'] ?? '').toLowerCase() === 'cross-site';
+  }
+  // Per-process, unguessable capability path segment for preview assets. The served
+  // HTML carries it in an injected <base>, so the sandboxed document's own relative
+  // subresources (cross-site by the browser's classification because its origin is
+  // opaque) keep working without ever being readable by a foreign page.
+  const previewCapability = randomBytes(24).toString('hex');
+  function previewPathInfo(path) {
+    if (!path.startsWith('/preview/')) return null;
+    const rest = path.slice('/preview/'.length);
+    if (rest === previewCapability) return { hasCapability: true, rel: '' };
+    if (rest.startsWith(`${previewCapability}/`)) {
+      return { hasCapability: true, rel: rest.slice(previewCapability.length + 1) };
+    }
+    return { hasCapability: false, rel: rest };
+  }
+  // A preview request carries no authority over `/api/*` or the WebSocket. It is
+  // admitted only when (a) the browser's Origin is absent or this server's own origin
+  // — `Origin: null` and foreign origins are refused, which is what stops an opaque
+  // sandboxed iframe on another site — and either (b) the path holds the capability,
+  // or (c) fetch metadata does not mark it cross-site (same-origin shell iframe,
+  // direct user navigation, or a non-browser client that sends no fetch metadata).
+  function previewAuthorized(req, path) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+    if (!(path.startsWith('/preview/') || path === '/preview-inspector.js')) return false;
+    const origin = req.headers.origin;
+    if (origin !== undefined && !sameOrigins().includes(origin)) return false;
+    if (previewPathInfo(path)?.hasCapability) return true;
+    const site = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+    return site !== 'cross-site' && site !== 'same-site';
+  }
+  function previewCsp(host) {
+    const origin = `http://${host}`;
+    const preview = `${origin}/preview/`;
+    const capabilityBase = `${origin}/preview/${previewCapability}/`;
+    const inspector = `${origin}/preview-inspector.js`;
+    return [
+      'sandbox allow-scripts',
+      "default-src 'none'",
+      `script-src ${preview} ${inspector} 'unsafe-inline'`,
+      `style-src ${preview} ${inspector} data: blob: 'unsafe-inline'`,
+      `img-src ${preview} data: blob:`,
+      `font-src ${preview} data: blob:`,
+      `media-src ${preview} data: blob:`,
+      "connect-src 'none'",
+      "form-action 'none'",
+      `frame-ancestors ${origin}`,
+      "object-src 'none'",
+      "frame-src 'none'",
+      `base-uri ${capabilityBase}`,
+    ].join('; ');
   }
   // One ceiling for every `/api/*` body, applied before a router can start buffering it.
   // Each router has its own limit and only some of them also tear the socket down, so a
@@ -529,6 +634,35 @@ export async function createBridge(options = {}) {
     const declared = Number(req.headers['content-length']);
     return Number.isFinite(declared) && declared > MAX_API_BODY_BYTES;
   }
+  async function readControlJsonBody(req) {
+    return new Promise((resolveBody, rejectBody) => {
+      let body = '';
+      let settled = false;
+      req.on('data', chunk => {
+        if (settled) return;
+        body += chunk.toString('utf8');
+        if (body.length > 1024 * 1024) {
+          settled = true;
+          body = '';
+          const err = new Error('Control API payload exceeds 1MB limit');
+          err.status = 413;
+          rejectBody(err);
+        }
+      });
+      req.on('end', () => {
+        if (settled) return;
+        settled = true;
+        if (!body.trim()) { resolveBody({}); return; }
+        try { resolveBody(JSON.parse(body)); }
+        catch (err) {
+          const parseErr = new Error(`Invalid JSON body: ${err.message}`);
+          parseErr.status = 400;
+          rejectBody(parseErr);
+        }
+      });
+      req.on('error', err => { if (!settled) { settled = true; rejectBody(err); } });
+    });
+  }
   const server = http.createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store'); res.setHeader('X-Content-Type-Options','nosniff'); res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
@@ -538,7 +672,7 @@ export async function createBridge(options = {}) {
     // sees the request, so a route added later cannot reopen the hole. The page's own
     // same-origin calls pass, and a browser always labels them, so nothing that the UI
     // does today is refused here.
-    if (foreignOrigin(req)) {
+    if (foreignOrigin(req) && !previewAuthorized(req, path)) {
       res.writeHead(403,{ 'Content-Type':'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error:'cross_origin_denied', message:'다른 출처의 페이지는 이 서버의 상태를 바꿀 수 없습니다.' }));
       return;
@@ -814,18 +948,89 @@ export async function createBridge(options = {}) {
     }
     // Live preview endpoint for the workspace / sample project (Orca style)
     if (path.startsWith('/preview/')) {
-      const rel = path.slice('/preview/'.length).replace(/^[/\\]+/, '') || 'index.html';
-      const target = resolve(previewDir, rel);
-      if (!target.startsWith(previewDir)) {
+      if (!previewAuthorized(req, path)) { res.writeHead(405); res.end(); return; }
+      const currentPreviewDir = activePreviewDir();
+      let rel;
+      try {
+        rel = decodeURIComponent(previewPathInfo(path).rel).replace(/^[/\\]+/, '') || 'index.html';
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Bad preview path');
+        return;
+      }
+      // Dotfiles (.env, .git, …) may hold secrets and are never preview content.
+      if (rel.includes('\0') || rel.split(/[\\/]+/).some(segment => segment.startsWith('.'))) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden preview path');
+        return;
+      }
+      if (rel === 'preview-inspector.js') {
+        try {
+          const inspector = await readFile(resolve(root, 'public', 'preview-inspector.js'));
+          res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+          res.end(inspector);
+        } catch {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Preview inspector not found');
+        }
+        return;
+      }
+      const target = resolve(currentPreviewDir, rel);
+      const { resolveContainedPath, realPathOf, isWithinRoot } = await import('./dx/path-safety.mjs');
+      const contained = await resolveContainedPath(currentPreviewDir, target);
+      if (!contained) {
         res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Forbidden');
         return;
       }
+      const realPreviewDir = await realPathOf(currentPreviewDir);
+      if (!realPreviewDir || !isWithinRoot(realPreviewDir, contained)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden');
+        return;
+      }
+      // A link inside the tree must not expose a dotfile or the control/state directory.
+      if (relative(realPreviewDir, contained).split(/[\\/]+/).some(segment => segment.startsWith('.'))) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden preview path');
+        return;
+      }
+      const realStateDir = await realPathOf(stateRoot);
+      if (realStateDir && isWithinRoot(realStateDir, contained, { allowEqual: true })) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden preview path');
+        return;
+      }
       try {
-        const data = await readFile(target);
-        const ext = target.split('.').pop()?.toLowerCase();
+        let data = await readFile(contained);
+        const ext = contained.split('.').pop()?.toLowerCase();
         const types = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', svg: 'image/svg+xml' };
         res.setHeader('Content-Type', types[ext] ?? 'application/octet-stream');
+        res.setHeader('Content-Security-Policy', previewCsp(req.headers.host));
+        if (ext === 'html') {
+          let html = data.toString('utf8');
+          const baseDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : '';
+          const capabilityBase = `/preview/${previewCapability}/${baseDir}`;
+          const baseTag = `<base href="${capabilityBase}">`;
+          if (/<base\b[^>]*>/i.test(html)) {
+            html = html.replace(/<base\b[^>]*>/i, baseTag);
+          } else if (/<head\b[^>]*>/i.test(html)) {
+            html = html.replace(/<head\b[^>]*>/i, match => `${match}\n  ${baseTag}`);
+          } else {
+            html = `${baseTag}${html}`;
+          }
+          const inspectorSrc = `/preview/${previewCapability}/preview-inspector.js`;
+          if (!html.includes(inspectorSrc)) {
+            const withCapabilityInspector = html.replace(/(["'])\/preview-inspector\.js\1/g, `$1${inspectorSrc}$1`);
+            if (withCapabilityInspector !== html) {
+              html = withCapabilityInspector;
+            } else {
+              const tag = `<script src="${inspectorSrc}" defer></script>`;
+              html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${tag}</body>`) : `${html}${tag}`;
+            }
+          }
+          data = Buffer.from(html, 'utf8');
+        }
         res.end(data);
         return;
       } catch (err) {
@@ -861,10 +1066,119 @@ export async function createBridge(options = {}) {
         return;
       }
     }
+    if (path === '/api/control/policy') {
+      if (req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, policy: policyStore.get() }));
+        return;
+      }
+      if (req.method === 'PATCH' || req.method === 'POST' || req.method === 'PUT') {
+        try {
+          const patch = await readControlJsonBody(req);
+          const updated = policyStore.update(patch);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, policy: updated }));
+        } catch (err) {
+          res.writeHead(err?.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: err?.code || 'invalid_policy_patch', message: err.message }));
+        }
+        return;
+      }
+      res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'method_not_allowed' }));
+      return;
+    }
+    const sessionPath = '/api/control/sessions';
+    if (path === sessionPath || path.startsWith(sessionPath + '/')) {
+      const url = new URL(req.url, 'http://localhost');
+      let pathId = null;
+      if (path.length > sessionPath.length) {
+        try { pathId = decodeURIComponent(path.slice(sessionPath.length + 1)) || null; } catch { pathId = null; }
+      }
+      const sessionId = pathId ?? url.searchParams.get('id');
+      const sessionsEnvelope = () => {
+        const sessions = sessionStore.list();
+        const activeSessions = sessions.filter((entry) =>
+          !(['새 대화', '새 작업'].includes(entry.title) && !(entry.draft ?? '').trim()));
+        return {
+          ok: true,
+          sessions,
+          drafts: Object.fromEntries(sessions.map((entry) => [entry.id, entry.draft ?? ''])),
+          activeSessionId: activeSessions[0]?.id ?? null,
+          policyRevision: policyStore.get().revision,
+        };
+      };
+      if (req.method === 'GET') {
+        if (sessionId) {
+          const sessionRecord = sessionStore.get(sessionId);
+          if (!sessionRecord) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'session_not_found' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, session: sessionRecord, turns: turnStore.listBySession(sessionId) }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(sessionsEnvelope()));
+        return;
+      }
+      if (req.method === 'POST') {
+        try {
+          const body = await readControlJsonBody(req);
+          const created = await sessionStore.upsert(pathId ? { ...body, id: pathId } : body);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, session: created }));
+        } catch (err) {
+          res.writeHead(err?.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: err?.code || 'invalid_session', message: err.message }));
+        }
+        return;
+      }
+      if (req.method === 'DELETE') {
+        try {
+          let id = sessionId;
+          if (!id) {
+            const body = await readControlJsonBody(req);
+            id = body?.id;
+          }
+          const removed = await sessionStore.remove(id);
+          if (!removed) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'session_not_found' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, deleted: id }));
+        } catch (err) {
+          res.writeHead(err?.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: err?.code || 'invalid_session_id', message: err.message }));
+        }
+        return;
+      }
+      res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'method_not_allowed' }));
+      return;
+    }
+    if (path === '/api/control/turns') {
+      if (req.method !== 'GET') {
+        res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'method_not_allowed' }));
+        return;
+      }
+      const url = new URL(req.url, 'http://localhost');
+      const sessionId = url.searchParams.get('sessionId') || url.searchParams.get('id');
+      const turns = sessionId ? turnStore.listBySession(sessionId) : turnStore.list();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, turns, policyRevision: policyStore.get().revision }));
+      return;
+    }
     if (req.method !== 'GET') { res.writeHead(405); res.end(); return; }
     if (path === '/api/config') {
       const conversation = conversationRoute(new URL(req.url,'http://localhost').searchParams);
-      const configuredDefault = config.inference?.route?.default ?? 'any_cloud';
+      const activePolicy = policyStore.get();
+      const configuredDefault = activePolicy.route ?? config.inference?.route?.default ?? 'any_cloud';
       const hasLocalUpstream = inference ? inference.config.chatModels.some(m => m.upstream?.class === 'server_local') : true;
       const integratedSlot = entry => ({
         ...entry,
@@ -881,7 +1195,7 @@ export async function createBridge(options = {}) {
       // Per-route servability, read from the same allow-list the gateway routes on:
       // a route with no candidate upstream must say so before the visitor sends anything.
       const chatModels = inference ? inference.config.chatModels : [];
-      const zdrCapable = chatModels.some(m => m.model?.zero_data_retention === true && m.model?.training_opt_out === true);
+      const zdrCapable = chatModels.some(m => (m.model?.zeroDataRetention ?? m.model?.zero_data_retention) === true && (m.model?.trainingOptOut ?? m.model?.training_opt_out) === true);
       const cloudCapable = chatModels.some(m => m.upstream?.class !== 'server_local') || zdrCapable;
       const routeServed = route => route === 'local_only' ? hasLocalUpstream : inference ? (route === 'zdr_cloud' ? zdrCapable : cloudCapable) : true;
       const routeReason = route => route === 'local_only' ? '로컬 모델이 실행 중이 아닙니다.' : route === 'zdr_cloud' ? '제로 데이터 보존(ZDR)을 선언한 모델이 없습니다.' : '클라우드 경로를 처리할 업스트림이 없습니다.';
@@ -901,16 +1215,13 @@ export async function createBridge(options = {}) {
         tokens_per_day: inference.config.quota.tokensPerDay,
       } : null;
       const planeSnap = inference?.decisionPlane ? inference.decisionPlane.snapshot() : null;
-      // A default nobody can serve is a 502 on the visitor's first request: pick a served one instead.
-      const servedDefault = routeValues.includes(configuredDefault) && routes[configuredDefault].served
-        ? configuredDefault
-        : routeValues.find(route => routes[route].served) ?? configuredDefault;
+      // Availability must not relax a configured routing restriction.
       const served = routes[currentRoute].served;
       const servedReason = routes[currentRoute].reason;
       res.setHeader('Content-Type','application/json; charset=utf-8');
       res.end(JSON.stringify({
         mock, local, background,
-        defaultRoute:servedDefault,
+        defaultRoute:configuredDefault,
         // `route.route` is the route this conversation is actually on; `requested`
         // is what the page asked for, and `fallback` names a reconciliation so the
         // page can render "동의 없음 → 로컬 경로" instead of a false error.
@@ -920,6 +1231,13 @@ export async function createBridge(options = {}) {
         missingGatewayKeys,
         quota,
         decisionPlane: planeSnap,
+        policy: {
+          revision: activePolicy.revision,
+          workspace: activePolicy.workspace,
+          preset: activePolicy.preset,
+          route: activePolicy.route,
+          ambiguousMode: activePolicy.ambiguousMode,
+        },
         activeRoute:conversation.route,
         consent:conversation.consent,
         requestedRoute:conversation.requested,
@@ -969,8 +1287,20 @@ export async function createBridge(options = {}) {
       // both what it asked for and what it is actually on.
       // Privacy state is separate from consent: consent never disables masking.
       const conversation = conversationRoute(url.searchParams);
+      const activePolicy = policyStore.get();
       const privacyState = url.searchParams.get('privacy') ?? 'mask';
-      s = { id:randomUUID(),token:randomUUID(),peers:new Set(),child:null,ready:false,failed:false,terminalError:null,pending:Buffer.alloc(0),negotiationId:randomUUID(),negotiating:false,decoder:new FrameDecoder(),stderr:Buffer.alloc(0),stopped:false,timer:null,exit:Promise.resolve(),selectionRelayed:false,privacyRelayed:new WeakSet(),route:conversation.route,consent:conversation.consent,privacyState,requestedRoute:conversation.requested,routeFallback:conversation.fallback,identity:inference?.identity ?? null };
+      const ambiguousModeParam = url.searchParams.get('ambiguous');
+      const ambiguousMode = ambiguousModeParam === 'block' || ambiguousModeParam === 'pseudonymize'
+        ? ambiguousModeParam
+        : activePolicy.ambiguousMode;
+      s = {
+        id:randomUUID(),token:randomUUID(),peers:new Set(),child:null,ready:false,failed:false,terminalError:null,
+        pending:Buffer.alloc(0),negotiationId:randomUUID(),negotiating:false,decoder:new FrameDecoder(),
+        stderr:Buffer.alloc(0),stopped:false,timer:null,exit:Promise.resolve(),selectionRelayed:false,
+        privacyRelayed:new WeakSet(),route:conversation.route,consent:conversation.consent,privacyState,
+        ambiguousMode,preset:activePolicy.preset,policyRevision:activePolicy.revision,turnCount:0,
+        workspace:activeCoreCwd(),requestedRoute:conversation.requested,routeFallback:conversation.fallback,identity:inference?.identity ?? null
+      };
       sessions.set(s.id,s);
       if (conversation.invalid) {
         s.failed = true;
@@ -978,12 +1308,12 @@ export async function createBridge(options = {}) {
       }
     }
     s.peers.add(peer);
-    peer.send({ type:'bridge_connected',sessionId:s.id,mock,route:s.route,consent:s.consent,privacyState:s.privacyState,requestedRoute:s.requestedRoute,routeFallback:s.routeFallback });
+    peer.send({ type:'bridge_connected',sessionId:s.id,mock,route:s.route,consent:s.consent,privacyState:s.privacyState,ambiguousMode:s.ambiguousMode,preset:s.preset,policyRevision:s.policyRevision,requestedRoute:s.requestedRoute,routeFallback:s.routeFallback });
     if (s.failed && s.terminalError) peer.send(s.terminalError);
     else if (s.ready) peer.send({ type:'bridge_ready' });
     const resume = () => { if ([...s.peers].every(p => !p.blocked)) s.child?.stdout.resume(); };
     peer.on('drain',resume);
-    peer.on('close',() => { s.peers.delete(peer); resume(); if (!s.peers.size) stopSession(s); });
+    peer.on('close', () => { s.peers.delete(peer); resume(); if (!s.peers.size) stopSession(s); });
     peer.on('message',frame => {
       if (s.failed && s.terminalError) { peer.send(s.terminalError); return; }
       if (!s.ready && frame?.type === 'abort') { fail(s,'startup_cancelled','사용자가 준비 중인 코어 시작을 취소했습니다.'); return; }
@@ -1043,10 +1373,36 @@ export async function createBridge(options = {}) {
     // A new turn may produce a new decision, so the once-per-turn relay is re-armed here.
     if (frame?.type === 'prompt' || frame?.type === 'abort') s.selectionRelayed = false;
     if (frame?.type === 'prompt' && typeof frame.message === 'string') {
+      const currentPolicy = policyStore.get();
+      const budgetCheck = checkTurnBudget({ turnsInSession: s.turnCount ?? 0 }, currentPolicy);
+      if (!budgetCheck.allowed) {
+        broadcast(s, {
+          type: 'response',
+          id: frame.id,
+          command: frame.type,
+          success: false,
+          error: `정책 예산 제한 초과 (${budgetCheck.reason}: ${budgetCheck.actual}/${budgetCheck.limit})`,
+        });
+        return;
+      }
+      s.turnCount = (s.turnCount ?? 0) + 1;
       const roleInfo = classifyAgentRole(frame.message);
       const roleChain = resolveRoleModelChain(roleInfo.role, { route: s.route });
       s.activeRole = roleInfo.role;
       s.roleChain = roleChain;
+      const turnId = typeof frame.id === 'string' && frame.id ? frame.id : randomUUID();
+      turnStore.record({
+        sessionId: s.id,
+        turnId,
+        policyRevision: currentPolicy.revision,
+        role: roleInfo.role,
+        route: s.route,
+        preset: currentPolicy.preset,
+        primaryModel: roleChain.primaryModel,
+        fallbackChain: roleChain.fallbackChain,
+        ambiguousMode: currentPolicy.ambiguousMode,
+        workspace: s.workspace,
+      });
       recordFrame(s.id, {
         type: 'prompt',
         message: frame.message,
@@ -1054,6 +1410,7 @@ export async function createBridge(options = {}) {
         roleReason: roleInfo.reason,
         primaryModel: roleChain.primaryModel,
         fallbackChain: roleChain.fallbackChain,
+        policyRevision: currentPolicy.revision,
       });
     }
     const data = Buffer.from(JSON.stringify(frame) + '\n');
@@ -1100,9 +1457,29 @@ export async function createBridge(options = {}) {
     envMerged.OMP_MEMORY_ROOT ??= memoryRoot;
     envMerged.OMP_MEMORY_DATA_DIR ??= memoryDataDir;
     if (!inference) s.identity = selectionIdentity(envMerged);
+    const activePolicy = policyStore.get();
+    s.policyRevision = activePolicy.revision;
+    s.preset = activePolicy.preset;
+    envMerged.OMP_GUARDRAIL_RULES = activePolicy.destructiveDenyRules.join(',');
     const executable = options.binary ?? envMerged.OMP_BINARY;
     const bin = mock ? process.execPath : (executable ?? envMerged.OMP_BUN ?? localRuntime.bun);
-    const resolvedCoreArgs = resolveCoreArgs(config.coreArgs);
+    let resolvedCoreArgs;
+    try {
+      // An approval mode written in coreArgs is an explicit operator choice until a
+      // preset is itself configured or chosen; the default preset must not silently
+      // turn always-ask into yolo.
+      const operatorMode = config.coreArgs.some(arg => /^--approval-mode(?:=|$)/.test(arg));
+      const policyForArgs = operatorMode && !activePolicy.presetExplicit ? null : activePolicy;
+      resolvedCoreArgs = resolveCoreArgs(config.coreArgs, policyForArgs);
+    } catch (error) {
+      fail(s, 'launch_failed', `정책 가드레일 위반으로 코어를 실행하지 않았습니다: ${error.message}`);
+      return;
+    }
+    const guardrailExtension = resolve(root, 'control', 'guardrail-extension.mjs');
+    if (!resolvedCoreArgs.some((arg, index, args) =>
+      (arg === '--extension' || arg === '-e') && args[index + 1] === guardrailExtension)) {
+      resolvedCoreArgs = [...resolvedCoreArgs, '--extension', guardrailExtension];
+    }
     const overlay = options.overlayFile ?? resolve(root,'omp-overlay.yml');
     const wantsOverlay = !resolvedCoreArgs.some(arg => arg === '--config');
     const args = mock ? [resolve(root,'mock-core.mjs')] : [
@@ -1113,7 +1490,8 @@ export async function createBridge(options = {}) {
     if (!mock) {
       const problems = executable
         ? [runtimeProblem(executable)].filter(Boolean)
-        : [runtimeProblem(envMerged.OMP_BUN ?? localRuntime.bun),runtimeProblem(envMerged.OMP_CLI ?? localRuntime.cli)].filter(Boolean);      if (problems.length) {
+        : [runtimeProblem(envMerged.OMP_BUN ?? localRuntime.bun),runtimeProblem(envMerged.OMP_CLI ?? localRuntime.cli)].filter(Boolean);
+      if (problems.length) {
         fail(s,'launch_failed',executable
           ? `지정한 OMP 실행 파일을 실행할 수 없습니다: ${problems.join(', ')}`
           : `로컬 OMP 런타임이 설치되지 않았거나 누락되었습니다: ${problems.join(', ')}`);
@@ -1140,63 +1518,83 @@ export async function createBridge(options = {}) {
         return;
       }
     }
-    s.child = spawn(bin,args,{ shell:false,cwd:config.coreCwd ?? root,windowsHide:true,stdio:['pipe','pipe','pipe'],env:envMerged });
-
+    s.child = spawn(bin,args,{ shell:false,cwd:s.workspace ?? activeCoreCwd(),windowsHide:true,stdio:['pipe','pipe','pipe'],env:envMerged });
     children.add(s);
     s.exit = new Promise(resolveExit => s.child.once('close',(code,signal) => {
       lifecycleTimers.clearTimeout(s.timer); children.delete(s);
-      if (!s.stopped && !s.failed) fail(s,s.ready ? 'core_crashed' : 'launch_failed',`코어가 ${s.ready ? '예기치 않게 종료' : '준비 전에 종료'}되었습니다. 종료 코드: ${code ?? signal}.`,{ exitCode:code,signal });
-      if (s.terminateOnExit) {
-        // Finish terminal ownership before waking any waiter on child exit;
-        // registering another .then here makes cleanup depend on waiter order.
-        sessions.delete(s.id);
-        for (const peer of s.peers) terminatePeer(peer);
-      }
-      resolveExit();
+      // Frames already written by the child finish their snapshot I/O and reach the
+      // peers before the terminal error, so a final prompt_result is never dropped.
+      const finish = () => {
+        if (!s.stopped && !s.failed) fail(s,s.ready ? 'core_crashed' : 'launch_failed',`코어가 ${s.ready ? '예기치 않게 종료' : '준비 전에 종료'}되었습니다. 종료 코드: ${code ?? signal}.`,{ exitCode:code,signal });
+        if (s.terminateOnExit) {
+          // Finish terminal ownership before waking any waiter on child exit;
+          // registering another .then here makes cleanup depend on waiter order.
+          sessions.delete(s.id);
+          for (const peer of s.peers) terminatePeer(peer);
+        }
+        resolveExit();
+      };
+      const queued = s.frameQueue ?? Promise.resolve();
+      queued.then(finish, finish);
     }));
     s.child.once('error',error => fail(s,'launch_failed',`코어 실행 실패 (${error.code ?? 'spawn'}). Bun/OMP_BINARY 경로를 확인하세요.`));
     s.child.stdin.on('error',() => { if (!s.child.killed && s.child.exitCode === null) fail(s,'write_failed','코어 입력 스트림이 닫혔습니다.'); });
     s.child.stderr.on('data',chunk => { s.stderr = Buffer.concat([s.stderr,chunk]).subarray(-16384); });
     s.timer = lifecycleTimers.setTimeout(() => fail(s,'startup_timeout','코어 시작이 60초 내에 ready를 알리지 않아 중단했습니다.'),60000);
+    s.frameQueue = Promise.resolve();
     s.child.stdout.on('data',chunk => {
       if (s.failed || s.stopped) return;
       s.pending = Buffer.concat([s.pending,chunk]);
+      const lines = [];
       let newline;
       while ((newline = s.pending.indexOf(10)) !== -1) {
         if (newline + 1 > s.decoder.physical) return fail(s,'frame_too_large','코어 물리 프레임이 협상된 한도를 초과했습니다.');
         const line = s.pending.subarray(0,newline); s.pending = s.pending.subarray(newline + 1);
-        if (!line.length) continue;
-        let frame;
-        try { frame = s.decoder.push(JSON.parse(new TextDecoder('utf8',{ fatal:true }).decode(line))); }
-        catch (error) { return fail(s,'protocol_mismatch',`코어 프레임 해석 실패: ${error.message}`); }
-        if (!frame) continue;
-        recordFrame(s.id, frame);
-        // A tool the core is about to run may change a file. The DX snapshot has to be
-        // taken before it runs, so the start frame is the live trigger; `noteFrame`
-        // ignores everything that cannot write.
-        sharedDxRouter.noteFrame?.(s.id, frame)?.catch?.(() => {});
-        if (isReady(frame)) {
-          if (s.negotiating || s.ready) return fail(s,'protocol_mismatch','중복 ready 프레임입니다.');
-          try { Object.assign(s.decoder,readyLimits(frame)); } catch (error) { return fail(s,'protocol_mismatch',error.message); }
-          // Ready ends discovery and starts the independent protocol response budget.
-          lifecycleTimers.clearTimeout(s.timer);
-          s.timer = lifecycleTimers.setTimeout(() => fail(s,'negotiation_timeout','준비된 코어의 프로토콜 v2 협상 응답이 시간 내에 도착하지 않았습니다.'),15000);
-          s.negotiating = true; writeCore(s,negotiation(s.negotiationId)); continue;
-        }
-        const result = negotiationResult(frame,s.negotiationId);
-        if (result) {
-          if (!result.ok) return fail(s,'protocol_mismatch',String(result.message));
-          s.ready = true; s.decoder.negotiated = true; lifecycleTimers.clearTimeout(s.timer); broadcast(s,{ type:'bridge_ready' }); continue;
-        }
-        // Startup widget/catalog notifications are valid before the negotiation response.
-        // The selection belongs to the turn that just ended, so it is broadcast on the
-        // turn's own completion frame, before `prompt_result`: a client that stops
-        // reading at prompt_result already holds the decision. Relaying it after the
-        // result frame was the race that left live sessions with `selection:null`.
-        if (frame?.type === 'turn_end' || turnResultFrame(frame)) relaySelection(s);
-        broadcast(s,frame);
+        if (line.length) lines.push(line);
       }
-      if (s.pending.length >= s.decoder.physical) fail(s,'frame_too_large','코어 물리 프레임이 협상된 한도를 초과했습니다.');
+      if (s.pending.length >= s.decoder.physical) {
+        fail(s,'frame_too_large','코어 물리 프레임이 협상된 한도를 초과했습니다.');
+        return;
+      }
+      if (!lines.length) return;
+      s.frameQueue = s.frameQueue.then(async () => {
+        for (const line of lines) {
+          if (s.failed || s.stopped) return;
+          let frame;
+          try { frame = s.decoder.push(JSON.parse(new TextDecoder('utf8',{ fatal:true }).decode(line))); }
+          catch (error) { fail(s,'protocol_mismatch',`코어 프레임 해석 실패: ${error.message}`); return; }
+          if (!frame) continue;
+          recordFrame(s.id, frame);
+          // A tool the core is about to run may change a file. The DX snapshot has to be
+          // taken before it runs, so the start frame is the live trigger; `noteFrame`
+          // ignores everything that cannot write.
+          try {
+            await sharedDxRouter.noteFrame?.(s.id, frame, s.workspace);
+          } catch {
+            // Snapshot failure must not break core frame handling.
+          }
+          if (isReady(frame)) {
+            if (s.negotiating || s.ready) { fail(s,'protocol_mismatch','중복 ready 프레임입니다.'); return; }
+            try { Object.assign(s.decoder,readyLimits(frame)); } catch (error) { fail(s,'protocol_mismatch',error.message); return; }
+            // Ready ends discovery and starts the independent protocol response budget.
+            lifecycleTimers.clearTimeout(s.timer);
+            s.timer = lifecycleTimers.setTimeout(() => fail(s,'negotiation_timeout','준비된 코어의 프로토콜 v2 협상 응답이 시간 내에 도착하지 않았습니다.'),15000);
+            s.negotiating = true; writeCore(s,negotiation(s.negotiationId)); continue;
+          }
+          const result = negotiationResult(frame,s.negotiationId);
+          if (result) {
+            if (!result.ok) { fail(s,'protocol_mismatch',String(result.message)); return; }
+            s.ready = true; s.decoder.negotiated = true; lifecycleTimers.clearTimeout(s.timer); broadcast(s,{ type:'bridge_ready' }); continue;
+          }
+          // Startup widget/catalog notifications are valid before the negotiation response.
+          // The selection belongs to the turn that just ended, so it is broadcast on the
+          // turn's own completion frame, before `prompt_result`: a client that stops
+          // reading at prompt_result already holds the decision. Relaying it after the
+          // result frame was the race that left live sessions with `selection:null`.
+          if (frame?.type === 'turn_end' || turnResultFrame(frame)) relaySelection(s);
+          broadcast(s,frame);
+        }
+      });
     });
   }
   function relaySelection(s) {
@@ -1214,6 +1612,7 @@ export async function createBridge(options = {}) {
   }
   return {
     server,sessions,inference,recordSessionEvents,
+    policyStore,sessionStore,turnStore,
     roles: AGENT_ROLES,
     // The one memory location both faces use, reported so a test or an operator can
     // name the database instead of guessing which default was applied.
@@ -1225,7 +1624,7 @@ export async function createBridge(options = {}) {
       catch (error) { await new Promise(ok => server.close(ok)); throw error; }
       return url;
     },
-    async close() { closing = true; for (const s of children) stopSession(s); for (const s of sessions.values()) for (const p of s.peers) terminatePeer(p); await Promise.all([...children].map(s => s.exit)); sessions.clear(); await (await import('./memory/index.mjs')).closeMemoryLayer(); await new Promise(ok => server.close(ok)); }
+    async close() { closing = true; for (const s of children) stopSession(s); for (const s of sessions.values()) for (const p of s.peers) terminatePeer(p); await Promise.all([...children].map(s => s.exit)); sessions.clear(); await sessionStore.flush(); await turnStore.flush(); await (await import('./memory/index.mjs')).closeMemoryLayer(); await new Promise(ok => server.close(ok)); }
   };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -1241,7 +1640,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (err) {
       throw new Error(`설정 파일(${configFile})을 읽거나 해석할 수 없습니다: ${err.message}`);
     }
-    const app = await createBridge({ config,mock:process.argv.includes('--mock') });
+    // Centralized launcher env overrides: the policy store's single workspace is
+    // also the core cwd, preview root and state directory when these name one.
+    const envWorkspace = (process.env.OMP_WORKSPACE ?? '').trim();
+    const envStateDir = (process.env.OMP_STATE_DIR ?? '').trim();
+    const effectiveConfig = {
+      ...config,
+      ...(envWorkspace ? { coreCwd: resolve(envWorkspace), previewRoot: config.previewRoot ?? resolve(envWorkspace) } : {}),
+      ...(envStateDir ? { stateDir: resolve(envStateDir) } : {}),
+    };
+    const app = await createBridge({ config:effectiveConfig,mock:process.argv.includes('--mock') });
     console.log(`Student workspace: ${await app.start(Number(process.env.PORT ?? 4317))} (${process.argv.includes('--mock') ? 'MOCK core' : 'Bun / real omp'})`);
 
     const shutdown = async () => { await app.close(); process.exit(0); };
