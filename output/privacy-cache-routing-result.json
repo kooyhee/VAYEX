@@ -1,0 +1,3815 @@
+{
+  "kind": "local_module_replay",
+  "notes": "No remote LLM call and no token/cost estimate: every figure is measured by executing local modules on this host (screenOutbound, maskString/restoreString, vault, prompt-cache, session-pin, the product tool spill extension and tool-spill store).",
+  "limitations": {
+    "scope": "local module replay: repository modules executed on this host; no LLM or provider API call is made",
+    "syntheticInputs": "all inputs are synthetic. Axis 1: 7 JS snippets. Axis 2: 4 synthetic multi-turn sessions, 14 requests per arm, one factor changed at a time. Axis 3: 12 request templates x 12 repeats (plus 2 warmup passes per mode).",
+    "unmeasured": "no provider cache hit rate, time-to-first-token (TTFT), token count or cost is measured; prefix digests are local byte comparisons made by gateway/lib/prompt-cache.mjs",
+    "slm": "no SLM installed: probeSlm() reports available=false (runtime_not_installed)",
+    "repeatsNotIndependent": "Axis 3 repeats of a template reuse the identical synthetic body and are not independent samples; effective sample size is the template count",
+    "pseudonymizeDesign": "Axis 3 zero false blocks under pseudonymize largely follows from the mode design (ambiguous spans are masked and sent instead of blocked); it is not evidence of detector accuracy by itself"
+  },
+  "generatedAt": "2026-12-30T04:15:29.226Z",
+  "environment": {
+    "node": "v26.15.1",
+    "platform": "win32",
+    "slm": {
+      "available": false,
+      "reason": "runtime_not_installed",
+      "installed": [
+        "Qwen2.5-0.5B-Instruct"
+      ],
+      "runner": false,
+      "deadlineMs": 150
+    },
+    "spillThresholdBytes": 20480,
+    "privacyCodes": {
+      "blocked": "privacy_guard_blocked",
+      "recheck": "privacy_guard_recheck_failed",
+      "unverifiable": "privacy_guard_unverifiable_high_risk",
+      "invalid": "privacy_guard_invalid_request"
+    }
+  },
+  "axis1": {
+    "definition": "maskString + restoreString on JS code snippets; bracket_mask = same vault allocation with every placeholder rendered as [CAT_N]; compile_safe_pseudonym = maskString form choice (__PII_CAT_N__ in code position); syntax = new vm.Script(code)",
+    "rows": [
+      {
+        "snippet": "js-identifier-name",
+        "variant": "unmasked",
+        "rawValues": 1,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-identifier-name",
+        "variant": "bracket_mask",
+        "rawValues": 1,
+        "rawLeak": false,
+        "syntaxOk": false,
+        "syntaxError": "Unexpected identifier '님'",
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-identifier-name",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 1,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-member-name",
+        "variant": "unmasked",
+        "rawValues": 1,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-member-name",
+        "variant": "bracket_mask",
+        "rawValues": 1,
+        "rawLeak": false,
+        "syntaxOk": false,
+        "syntaxError": "Unexpected token '['",
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-member-name",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 1,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-class-field",
+        "variant": "unmasked",
+        "rawValues": 2,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 1
+      },
+      {
+        "snippet": "js-class-field",
+        "variant": "bracket_mask",
+        "rawValues": 2,
+        "rawLeak": false,
+        "syntaxOk": false,
+        "syntaxError": "Unexpected identifier '님'",
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 1
+      },
+      {
+        "snippet": "js-class-field",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 2,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 1
+      },
+      {
+        "snippet": "js-refund-flow",
+        "variant": "unmasked",
+        "rawValues": 3,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 3
+      },
+      {
+        "snippet": "js-refund-flow",
+        "variant": "bracket_mask",
+        "rawValues": 3,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 3
+      },
+      {
+        "snippet": "js-refund-flow",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 3,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 3
+      },
+      {
+        "snippet": "js-secret-config",
+        "variant": "unmasked",
+        "rawValues": 2,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 2
+      },
+      {
+        "snippet": "js-secret-config",
+        "variant": "bracket_mask",
+        "rawValues": 2,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 2
+      },
+      {
+        "snippet": "js-secret-config",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 2,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 2
+      },
+      {
+        "snippet": "js-rrn-record",
+        "variant": "unmasked",
+        "rawValues": 2,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 2
+      },
+      {
+        "snippet": "js-rrn-record",
+        "variant": "bracket_mask",
+        "rawValues": 2,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 2
+      },
+      {
+        "snippet": "js-rrn-record",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 2,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 0,
+        "proseFormPlaceholders": 2
+      },
+      {
+        "snippet": "js-numeric-call",
+        "variant": "unmasked",
+        "rawValues": 1,
+        "rawLeak": true,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": null,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-numeric-call",
+        "variant": "bracket_mask",
+        "rawValues": 1,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      },
+      {
+        "snippet": "js-numeric-call",
+        "variant": "compile_safe_pseudonym",
+        "rawValues": 1,
+        "rawLeak": false,
+        "syntaxOk": true,
+        "syntaxError": null,
+        "roundTripExact": true,
+        "codeFormPlaceholders": 1,
+        "proseFormPlaceholders": 0
+      }
+    ],
+    "summary": {
+      "unmasked": {
+        "snippets": 7,
+        "rawLeakEvents": 7,
+        "rawLeakRatePct": 100,
+        "jsSyntaxValid": 7,
+        "jsSyntaxValidRatePct": 100,
+        "syntaxFailures": [],
+        "roundTripChecked": 0,
+        "roundTripExact": 0,
+        "roundTripExactRatePct": null,
+        "codeFormPlaceholders": 4
+      },
+      "bracket_mask": {
+        "snippets": 7,
+        "rawLeakEvents": 0,
+        "rawLeakRatePct": 0,
+        "jsSyntaxValid": 4,
+        "jsSyntaxValidRatePct": 57.14,
+        "syntaxFailures": [
+          "js-identifier-name: Unexpected identifier '님'",
+          "js-member-name: Unexpected token '['",
+          "js-class-field: Unexpected identifier '님'"
+        ],
+        "roundTripChecked": 7,
+        "roundTripExact": 7,
+        "roundTripExactRatePct": 100,
+        "codeFormPlaceholders": 4
+      },
+      "compile_safe_pseudonym": {
+        "snippets": 7,
+        "rawLeakEvents": 0,
+        "rawLeakRatePct": 0,
+        "jsSyntaxValid": 7,
+        "jsSyntaxValidRatePct": 100,
+        "syntaxFailures": [],
+        "roundTripChecked": 7,
+        "roundTripExact": 7,
+        "roundTripExactRatePct": 100,
+        "codeFormPlaceholders": 4
+      }
+    }
+  },
+  "axis2": {
+    "definition": "screenOutbound over 4 synthetic multi-turn sessions (14 requests per arm), one factor changed at a time from the baseline arm. Factors: (1) sessionKeyPin = session-scoped vault/sessionId + session-pin + prompt_cache_key; (2) canonicalTools = canonicalizeTools instead of a caller-style per-turn rotation; (3) stableContext = drop the injected per-turn [caller-activity] line from level-2 context; (4) spill = product app/omp/bounded-tool-result.js tool_result handler (spilling through app/omp/tool-spill.mjs) replaces tool output above the 20 KB ceiling. Prefix drift/digests are computed by gateway/lib/prompt-cache.mjs on the masked body as local byte comparisons; no provider cache hit rate is measured.",
+    "armDesign": [
+      {
+        "arm": "unaligned_per_turn_mask",
+        "role": "baseline (all four factors off)",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": false,
+          "stableContext": false,
+          "spill": false
+        }
+      },
+      {
+        "arm": "ablation_session_key_pin",
+        "role": "baseline + session-scoped vault/sessionId, session-pin and prompt_cache_key",
+        "factors": {
+          "sessionKeyPin": true,
+          "canonicalTools": false,
+          "stableContext": false,
+          "spill": false
+        }
+      },
+      {
+        "arm": "ablation_tool_ordering",
+        "role": "baseline + canonicalizeTools (no per-turn rotation)",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": true,
+          "stableContext": false,
+          "spill": false
+        }
+      },
+      {
+        "arm": "ablation_no_volatile_line",
+        "role": "baseline without the injected per-turn [caller-activity] line in level-2 context",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": false,
+          "stableContext": true,
+          "spill": false
+        }
+      },
+      {
+        "arm": "ablation_spill",
+        "role": "baseline + product bounded-tool-result spill replacement",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": false,
+          "stableContext": false,
+          "spill": true
+        }
+      },
+      {
+        "arm": "vayex_aligned",
+        "role": "all four factors on (combined, not one-at-a-time)",
+        "factors": {
+          "sessionKeyPin": true,
+          "canonicalTools": true,
+          "stableContext": true,
+          "spill": true
+        }
+      }
+    ],
+    "toolSpillThresholdBytes": 20480,
+    "realSpillPath": {
+      "module": "app/omp/bounded-tool-result.js",
+      "spillStoreModule": "app/omp/tool-spill.mjs",
+      "available": true,
+      "reason": null,
+      "ceilingBytes": 20480,
+      "recoveryToolRegistered": true,
+      "replacementTextSource": "product notice from bounded-tool-result.js tool_result handler",
+      "losslessRecovery": true
+    },
+    "spillArtifacts": [
+      {
+        "session": "js-refund-module",
+        "turn": 3,
+        "tool": "run_tests",
+        "handle": "spill://1798604129264-18072-1-run_tests",
+        "originalBytes": 27844,
+        "replacementBytes": 20480,
+        "storedBytes": 27840,
+        "lossless": true
+      },
+      {
+        "session": "python-etl-pipeline",
+        "turn": 2,
+        "tool": "run_tests",
+        "handle": "spill://1798604129289-18072-2-run_tests",
+        "originalBytes": 27420,
+        "replacementBytes": 20480,
+        "storedBytes": 27416,
+        "lossless": true
+      },
+      {
+        "session": "js-web-console",
+        "turn": 3,
+        "tool": "run_tests",
+        "handle": "spill://1798604129317-18072-3-run_tests",
+        "originalBytes": 28266,
+        "replacementBytes": 20480,
+        "storedBytes": 28262,
+        "lossless": true
+      },
+      {
+        "session": "python-api-client",
+        "turn": 2,
+        "tool": "run_tests",
+        "handle": "spill://1798604129348-18072-4-run_tests",
+        "originalBytes": 27422,
+        "replacementBytes": 20480,
+        "storedBytes": 27418,
+        "lossless": true
+      }
+    ],
+    "results": {
+      "unaligned_per_turn_mask": {
+        "arm": "unaligned_per_turn_mask",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": false,
+          "stableContext": false,
+          "spill": false
+        },
+        "role": "baseline (all four factors off)",
+        "byConstructionMetrics": [
+          "prefixDriftEvents.level1Changed",
+          "prefixDriftEvents.level2Changed"
+        ],
+        "requests": 14,
+        "promptCacheKeyAcceptedRatePct": 0,
+        "promptCacheKeyPresentTurns": 0,
+        "prefixDriftEvents": {
+          "turnPairs": 10,
+          "prefixChanged": 10,
+          "level1Changed": 10,
+          "level2Changed": 10,
+          "driftFreePairs": 0
+        },
+        "cacheStablePrefixBytesMean": 191,
+        "prefixBytesMean": 1072.4,
+        "cacheStablePrefixSharePct": 17.8,
+        "pinStableRatePct": 0,
+        "toolOutputWireBytesTotal": 221026,
+        "toolOutputWireBytesMean": 15787.6,
+        "requestWireBytesMean": 17659,
+        "spillArtifactsWritten": 0,
+        "spillLosslessRecovery": null
+      },
+      "ablation_session_key_pin": {
+        "arm": "ablation_session_key_pin",
+        "factors": {
+          "sessionKeyPin": true,
+          "canonicalTools": false,
+          "stableContext": false,
+          "spill": false
+        },
+        "role": "baseline + session-scoped vault/sessionId, session-pin and prompt_cache_key",
+        "byConstructionMetrics": [
+          "promptCacheKeyAcceptedRatePct",
+          "pinStableRatePct",
+          "prefixDriftEvents.level1Changed",
+          "prefixDriftEvents.level2Changed"
+        ],
+        "requests": 14,
+        "promptCacheKeyAcceptedRatePct": 100,
+        "promptCacheKeyPresentTurns": 14,
+        "prefixDriftEvents": {
+          "turnPairs": 10,
+          "prefixChanged": 10,
+          "level1Changed": 10,
+          "level2Changed": 10,
+          "driftFreePairs": 0
+        },
+        "cacheStablePrefixBytesMean": 191,
+        "prefixBytesMean": 1072.4,
+        "cacheStablePrefixSharePct": 17.8,
+        "pinStableRatePct": 100,
+        "toolOutputWireBytesTotal": 221026,
+        "toolOutputWireBytesMean": 15787.6,
+        "requestWireBytesMean": 17711.6,
+        "spillArtifactsWritten": 0,
+        "spillLosslessRecovery": null
+      },
+      "ablation_tool_ordering": {
+        "arm": "ablation_tool_ordering",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": true,
+          "stableContext": false,
+          "spill": false
+        },
+        "role": "baseline + canonicalizeTools (no per-turn rotation)",
+        "byConstructionMetrics": [
+          "prefixDriftEvents.level2Changed"
+        ],
+        "requests": 14,
+        "promptCacheKeyAcceptedRatePct": 0,
+        "promptCacheKeyPresentTurns": 0,
+        "prefixDriftEvents": {
+          "turnPairs": 10,
+          "prefixChanged": 10,
+          "level1Changed": 0,
+          "level2Changed": 10,
+          "driftFreePairs": 0
+        },
+        "cacheStablePrefixBytesMean": 191,
+        "prefixBytesMean": 1072.4,
+        "cacheStablePrefixSharePct": 17.8,
+        "pinStableRatePct": 0,
+        "toolOutputWireBytesTotal": 221026,
+        "toolOutputWireBytesMean": 15787.6,
+        "requestWireBytesMean": 17659,
+        "spillArtifactsWritten": 0,
+        "spillLosslessRecovery": null
+      },
+      "ablation_no_volatile_line": {
+        "arm": "ablation_no_volatile_line",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": false,
+          "stableContext": true,
+          "spill": false
+        },
+        "role": "baseline without the injected per-turn [caller-activity] line in level-2 context",
+        "byConstructionMetrics": [
+          "prefixDriftEvents.level1Changed"
+        ],
+        "requests": 14,
+        "promptCacheKeyAcceptedRatePct": 0,
+        "promptCacheKeyPresentTurns": 0,
+        "prefixDriftEvents": {
+          "turnPairs": 10,
+          "prefixChanged": 10,
+          "level1Changed": 10,
+          "level2Changed": 0,
+          "driftFreePairs": 0
+        },
+        "cacheStablePrefixBytesMean": 351.2,
+        "prefixBytesMean": 1003.1,
+        "cacheStablePrefixSharePct": 34.99,
+        "pinStableRatePct": 0,
+        "toolOutputWireBytesTotal": 221026,
+        "toolOutputWireBytesMean": 15787.6,
+        "requestWireBytesMean": 17589.7,
+        "spillArtifactsWritten": 0,
+        "spillLosslessRecovery": null
+      },
+      "ablation_spill": {
+        "arm": "ablation_spill",
+        "factors": {
+          "sessionKeyPin": false,
+          "canonicalTools": false,
+          "stableContext": false,
+          "spill": true
+        },
+        "role": "baseline + product bounded-tool-result spill replacement",
+        "byConstructionMetrics": [
+          "prefixDriftEvents.level1Changed",
+          "prefixDriftEvents.level2Changed"
+        ],
+        "requests": 14,
+        "promptCacheKeyAcceptedRatePct": 0,
+        "promptCacheKeyPresentTurns": 0,
+        "prefixDriftEvents": {
+          "turnPairs": 10,
+          "prefixChanged": 10,
+          "level1Changed": 10,
+          "level2Changed": 10,
+          "driftFreePairs": 0
+        },
+        "cacheStablePrefixBytesMean": 191,
+        "prefixBytesMean": 1072.4,
+        "cacheStablePrefixSharePct": 17.8,
+        "pinStableRatePct": 0,
+        "toolOutputWireBytesTotal": 163840,
+        "toolOutputWireBytesMean": 11702.9,
+        "requestWireBytesMean": 13516.4,
+        "spillArtifactsWritten": 4,
+        "spillLosslessRecovery": true
+      },
+      "vayex_aligned": {
+        "arm": "vayex_aligned",
+        "factors": {
+          "sessionKeyPin": true,
+          "canonicalTools": true,
+          "stableContext": true,
+          "spill": true
+        },
+        "role": "all four factors on (combined, not one-at-a-time)",
+        "byConstructionMetrics": [
+          "promptCacheKeyAcceptedRatePct",
+          "pinStableRatePct"
+        ],
+        "requests": 14,
+        "promptCacheKeyAcceptedRatePct": 100,
+        "promptCacheKeyPresentTurns": 14,
+        "prefixDriftEvents": {
+          "turnPairs": 10,
+          "prefixChanged": 0,
+          "level1Changed": 0,
+          "level2Changed": 0,
+          "driftFreePairs": 10
+        },
+        "cacheStablePrefixBytesMean": 1003.8,
+        "prefixBytesMean": 1003.1,
+        "cacheStablePrefixSharePct": 100,
+        "pinStableRatePct": 100,
+        "toolOutputWireBytesTotal": 163840,
+        "toolOutputWireBytesMean": 11702.9,
+        "requestWireBytesMean": 13499.7,
+        "spillArtifactsWritten": 4,
+        "spillLosslessRecovery": true
+      }
+    },
+    "headlineResults": [
+      {
+        "claim": "The product tool-result bounding/spill path reduces tool-output wire bytes versus full inline tool output on the synthetic corpus",
+        "headline": true,
+        "label": "measured",
+        "available": true,
+        "baselineArm": "unaligned_per_turn_mask",
+        "arm": "ablation_spill",
+        "baselineToolOutputWireBytesTotal": 221026,
+        "spillArmToolOutputWireBytesTotal": 163840,
+        "reductionBytes": 57186,
+        "reductionPct": 25.87,
+        "basis": "measured: the product extension app/omp/bounded-tool-result.js bounded each >20 KB tool result using its own notice (spilled via app/omp/tool-spill.mjs); this is not a harness-built truncation",
+        "caveats": [
+          "local module replay of synthetic ~28 KB tool outputs; no provider token count, cost or TTFT is measured",
+          "the product notice embeds a local spill path and handle whose length affects wire bytes",
+          "only the output/redaction/spill/bounding path is exercised; the surrounding OMP runtime is stubbed to invoke the extension handler directly"
+        ]
+      }
+    ],
+    "byConstructionOutcomes": [
+      {
+        "metric": "promptCacheKeyAcceptedRatePct",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "ablation_session_key_pin",
+          "vayex_aligned"
+        ],
+        "values": {
+          "ablation_session_key_pin": 100,
+          "vayex_aligned": 100
+        },
+        "reason": "a sessionKey is supplied only in these arms, and cacheDirectives emits prompt_cache_key iff sessionKey is present on a model declaring support, so 100% here is the directive logic, not provider acceptance"
+      },
+      {
+        "metric": "promptCacheKeyAcceptedRatePct",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "unaligned_per_turn_mask",
+          "ablation_tool_ordering",
+          "ablation_no_volatile_line",
+          "ablation_spill"
+        ],
+        "values": {
+          "unaligned_per_turn_mask": 0,
+          "ablation_tool_ordering": 0,
+          "ablation_no_volatile_line": 0,
+          "ablation_spill": 0
+        },
+        "reason": "no sessionKey is passed in these arms, so no prompt_cache_key is produced; the 0% side is the absence of an input, not a provider rejection"
+      },
+      {
+        "metric": "pinStableRatePct",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "ablation_session_key_pin",
+          "vayex_aligned"
+        ],
+        "values": {
+          "ablation_session_key_pin": 100,
+          "vayex_aligned": 100
+        },
+        "reason": "the pin store is created fresh per arm and never reaches its 5-minute TTL inside the run, so a pin that is set stays stable by construction"
+      },
+      {
+        "metric": "pinStableRatePct",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "unaligned_per_turn_mask",
+          "ablation_tool_ordering",
+          "ablation_no_volatile_line",
+          "ablation_spill"
+        ],
+        "values": {
+          "unaligned_per_turn_mask": 0,
+          "ablation_tool_ordering": 0,
+          "ablation_no_volatile_line": 0,
+          "ablation_spill": 0
+        },
+        "reason": "these arms never call pins.pin(), so pinStable is null on every turn and the rate is 0% by construction"
+      },
+      {
+        "metric": "prefixDriftEvents.level1Changed",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "unaligned_per_turn_mask",
+          "ablation_session_key_pin",
+          "ablation_no_volatile_line",
+          "ablation_spill"
+        ],
+        "values": {
+          "unaligned_per_turn_mask": 10,
+          "ablation_session_key_pin": 10,
+          "ablation_no_volatile_line": 10,
+          "ablation_spill": 10
+        },
+        "reason": "rotateTools(turnIndex) changes the tool array each turn and the level-1 digest includes tools, so the level-1 change count follows from the harness input"
+      },
+      {
+        "metric": "prefixDriftEvents.level2Changed",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "unaligned_per_turn_mask",
+          "ablation_session_key_pin",
+          "ablation_tool_ordering",
+          "ablation_spill"
+        ],
+        "values": {
+          "unaligned_per_turn_mask": 10,
+          "ablation_session_key_pin": 10,
+          "ablation_tool_ordering": 10,
+          "ablation_spill": 10
+        },
+        "reason": "the injected [caller-activity] line carries the turn number and sits in level-2 context, so the level-2 change count follows from the harness input"
+      },
+      {
+        "metric": "prefixDriftEvents (all zero)",
+        "label": "by_construction",
+        "headline": false,
+        "arms": [
+          "vayex_aligned"
+        ],
+        "values": {
+          "vayex_aligned": {
+            "turnPairs": 10,
+            "prefixChanged": 0,
+            "level1Changed": 0,
+            "level2Changed": 0,
+            "driftFreePairs": 10
+          }
+        },
+        "reason": "with canonical tools and no volatile line there is no harness input that could change level 1 or level 2 between turns; zero drift is a local digest identity, not a measured provider cache hit rate"
+      }
+    ],
+    "toolOutputReduction": {
+      "available": true,
+      "baselineArm": "unaligned_per_turn_mask",
+      "arm": "ablation_spill",
+      "baselineToolOutputWireBytesTotal": 221026,
+      "spillArmToolOutputWireBytesTotal": 163840,
+      "reductionBytes": 57186,
+      "reductionPct": 25.87,
+      "basis": "measured: the product extension app/omp/bounded-tool-result.js bounded each >20 KB tool result using its own notice (spilled via app/omp/tool-spill.mjs); this is not a harness-built truncation"
+    },
+    "rows": {
+      "unaligned_per_turn_mask": [
+        {
+          "session": "js-refund-module",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 10.054,
+          "prefixDigest": {
+            "prefix": "5c03352cbb97dcc8",
+            "level1": "fbb278d722948fb0",
+            "level2": "c43cb71bd76f5f05",
+            "level3": "bae5d850d2212b27",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1085,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1331
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 3.909,
+          "prefixDigest": {
+            "prefix": "6f55322039120c23",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "e3ed305d79d2c4be",
+            "level3": "24720636acdd38a2",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1573
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 32.249,
+          "prefixDigest": {
+            "prefix": "38bc36c90167d0d9",
+            "level1": "6cebcc6321babdfb",
+            "level2": "6f1c7d1c604d0f73",
+            "level3": "a910a2018fdb2e3d",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30273
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 26.188,
+          "prefixDigest": {
+            "prefix": "bea3282b3475f4ba",
+            "level1": "fbb278d722948fb0",
+            "level2": "33be12bad6a7b3be",
+            "level3": "3fb83d84a7dc7d1b",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30406
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 3.564,
+          "prefixDigest": {
+            "prefix": "819d40cee7d51101",
+            "level1": "fbb278d722948fb0",
+            "level2": "89a5294d97b2b37e",
+            "level3": "9bf1a921a4e59766",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1077,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1273
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 17.819,
+          "prefixDigest": {
+            "prefix": "ad3e303908261bea",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "243ab909ccf0426c",
+            "level3": "5a26de118cdd4c18",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29555
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 23.713,
+          "prefixDigest": {
+            "prefix": "c7d95714f2124c75",
+            "level1": "6cebcc6321babdfb",
+            "level2": "0bbc9d16b39c243a",
+            "level3": "66521216ee7f8a56",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29667
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 19.386,
+          "prefixDigest": {
+            "prefix": "d86b422c4ec83f60",
+            "level1": "fbb278d722948fb0",
+            "level2": "75ab37bb41972f0f",
+            "level3": "ec76dcf9865a4900",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29838
+        },
+        {
+          "session": "js-web-console",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 2.596,
+          "prefixDigest": {
+            "prefix": "92cd5e6f50da9d01",
+            "level1": "fbb278d722948fb0",
+            "level2": "deaeaf7417cacc8b",
+            "level3": "b1460ffd6f9fe112",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1059,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1193
+        },
+        {
+          "session": "js-web-console",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 3.549,
+          "prefixDigest": {
+            "prefix": "c3df9fc256d6f38b",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "31f7663e403b6cbb",
+            "level3": "c593992399566cb4",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1361
+        },
+        {
+          "session": "js-web-console",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 18.045,
+          "prefixDigest": {
+            "prefix": "7a313e0e8fb3fbcb",
+            "level1": "6cebcc6321babdfb",
+            "level2": "4115bc111c1daecd",
+            "level3": "568bc30aa7959aeb",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 28262,
+          "requestBytes": 30458
+        },
+        {
+          "session": "python-api-client",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.053,
+          "prefixDigest": {
+            "prefix": "52e131a87f294014",
+            "level1": "fbb278d722948fb0",
+            "level2": "1926fdf52a53ff6f",
+            "level3": "fe684048a08d0929",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1063,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1219
+        },
+        {
+          "session": "python-api-client",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 14.717,
+          "prefixDigest": {
+            "prefix": "8845e2a4899e9902",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "d0354d9d51b9bdd3",
+            "level3": "6340eab7783f56c8",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29502
+        },
+        {
+          "session": "python-api-client",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 15.123,
+          "prefixDigest": {
+            "prefix": "e6bd85e3664ecf36",
+            "level1": "6cebcc6321babdfb",
+            "level2": "8a0489ebbe727e5c",
+            "level3": "09adcaccd2864b0f",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29577
+        }
+      ],
+      "ablation_session_key_pin": [
+        {
+          "session": "js-refund-module",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.884,
+          "prefixDigest": {
+            "prefix": "5c03352cbb97dcc8",
+            "level1": "fbb278d722948fb0",
+            "level2": "c43cb71bd76f5f05",
+            "level3": "bae5d850d2212b27",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1085,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1383
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 2.169,
+          "prefixDigest": {
+            "prefix": "6f55322039120c23",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "e3ed305d79d2c4be",
+            "level3": "24720636acdd38a2",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1625
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 17.447,
+          "prefixDigest": {
+            "prefix": "38bc36c90167d0d9",
+            "level1": "6cebcc6321babdfb",
+            "level2": "6f1c7d1c604d0f73",
+            "level3": "a910a2018fdb2e3d",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30325
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 16.625,
+          "prefixDigest": {
+            "prefix": "bea3282b3475f4ba",
+            "level1": "fbb278d722948fb0",
+            "level2": "33be12bad6a7b3be",
+            "level3": "3fb83d84a7dc7d1b",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30458
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 2.417,
+          "prefixDigest": {
+            "prefix": "819d40cee7d51101",
+            "level1": "fbb278d722948fb0",
+            "level2": "89a5294d97b2b37e",
+            "level3": "9bf1a921a4e59766",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1077,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1328
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 16.557,
+          "prefixDigest": {
+            "prefix": "ad3e303908261bea",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "243ab909ccf0426c",
+            "level3": "5a26de118cdd4c18",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29610
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 17.218,
+          "prefixDigest": {
+            "prefix": "c7d95714f2124c75",
+            "level1": "6cebcc6321babdfb",
+            "level2": "0bbc9d16b39c243a",
+            "level3": "66521216ee7f8a56",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29722
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 16.423,
+          "prefixDigest": {
+            "prefix": "d86b422c4ec83f60",
+            "level1": "fbb278d722948fb0",
+            "level2": "75ab37bb41972f0f",
+            "level3": "ec76dcf9865a4900",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29893
+        },
+        {
+          "session": "js-web-console",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.201,
+          "prefixDigest": {
+            "prefix": "92cd5e6f50da9d01",
+            "level1": "fbb278d722948fb0",
+            "level2": "deaeaf7417cacc8b",
+            "level3": "b1460ffd6f9fe112",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1059,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "js-web-console|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1243
+        },
+        {
+          "session": "js-web-console",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 1.239,
+          "prefixDigest": {
+            "prefix": "c3df9fc256d6f38b",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "31f7663e403b6cbb",
+            "level3": "c593992399566cb4",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "js-web-console|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1411
+        },
+        {
+          "session": "js-web-console",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 16.842,
+          "prefixDigest": {
+            "prefix": "7a313e0e8fb3fbcb",
+            "level1": "6cebcc6321babdfb",
+            "level2": "4115bc111c1daecd",
+            "level3": "568bc30aa7959aeb",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "js-web-console|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 28262,
+          "requestBytes": 30508
+        },
+        {
+          "session": "python-api-client",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.73,
+          "prefixDigest": {
+            "prefix": "52e131a87f294014",
+            "level1": "fbb278d722948fb0",
+            "level2": "1926fdf52a53ff6f",
+            "level3": "fe684048a08d0929",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1063,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "python-api-client|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1272
+        },
+        {
+          "session": "python-api-client",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 14.969,
+          "prefixDigest": {
+            "prefix": "8845e2a4899e9902",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "d0354d9d51b9bdd3",
+            "level3": "6340eab7783f56c8",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "python-api-client|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29555
+        },
+        {
+          "session": "python-api-client",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 17.278,
+          "prefixDigest": {
+            "prefix": "e6bd85e3664ecf36",
+            "level1": "6cebcc6321babdfb",
+            "level2": "8a0489ebbe727e5c",
+            "level3": "09adcaccd2864b0f",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": "python-api-client|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29630
+        }
+      ],
+      "ablation_tool_ordering": [
+        {
+          "session": "js-refund-module",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.707,
+          "prefixDigest": {
+            "prefix": "5c03352cbb97dcc8",
+            "level1": "fbb278d722948fb0",
+            "level2": "c43cb71bd76f5f05",
+            "level3": "bae5d850d2212b27",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1085,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1331
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 4.474,
+          "prefixDigest": {
+            "prefix": "03a22e164b35d60a",
+            "level1": "fbb278d722948fb0",
+            "level2": "e3ed305d79d2c4be",
+            "level3": "24720636acdd38a2",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1573
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 17.459,
+          "prefixDigest": {
+            "prefix": "0ce2adf4b15ae389",
+            "level1": "fbb278d722948fb0",
+            "level2": "6f1c7d1c604d0f73",
+            "level3": "a910a2018fdb2e3d",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30273
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 16.943,
+          "prefixDigest": {
+            "prefix": "bea3282b3475f4ba",
+            "level1": "fbb278d722948fb0",
+            "level2": "33be12bad6a7b3be",
+            "level3": "3fb83d84a7dc7d1b",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30406
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.63,
+          "prefixDigest": {
+            "prefix": "819d40cee7d51101",
+            "level1": "fbb278d722948fb0",
+            "level2": "89a5294d97b2b37e",
+            "level3": "9bf1a921a4e59766",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1077,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1273
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 14.168,
+          "prefixDigest": {
+            "prefix": "8019af47e4ed6286",
+            "level1": "fbb278d722948fb0",
+            "level2": "243ab909ccf0426c",
+            "level3": "5a26de118cdd4c18",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29555
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 16.735,
+          "prefixDigest": {
+            "prefix": "52aa5250757a5cf4",
+            "level1": "fbb278d722948fb0",
+            "level2": "0bbc9d16b39c243a",
+            "level3": "66521216ee7f8a56",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29667
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 16.566,
+          "prefixDigest": {
+            "prefix": "d86b422c4ec83f60",
+            "level1": "fbb278d722948fb0",
+            "level2": "75ab37bb41972f0f",
+            "level3": "ec76dcf9865a4900",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29838
+        },
+        {
+          "session": "js-web-console",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 0.957,
+          "prefixDigest": {
+            "prefix": "92cd5e6f50da9d01",
+            "level1": "fbb278d722948fb0",
+            "level2": "deaeaf7417cacc8b",
+            "level3": "b1460ffd6f9fe112",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1059,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1193
+        },
+        {
+          "session": "js-web-console",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 1.513,
+          "prefixDigest": {
+            "prefix": "19adcb2609f3d34f",
+            "level1": "fbb278d722948fb0",
+            "level2": "31f7663e403b6cbb",
+            "level3": "c593992399566cb4",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1361
+        },
+        {
+          "session": "js-web-console",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 14.266,
+          "prefixDigest": {
+            "prefix": "37a69ffb5acdebbe",
+            "level1": "fbb278d722948fb0",
+            "level2": "4115bc111c1daecd",
+            "level3": "568bc30aa7959aeb",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 28262,
+          "requestBytes": 30458
+        },
+        {
+          "session": "python-api-client",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 0.889,
+          "prefixDigest": {
+            "prefix": "52e131a87f294014",
+            "level1": "fbb278d722948fb0",
+            "level2": "1926fdf52a53ff6f",
+            "level3": "fe684048a08d0929",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1063,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1219
+        },
+        {
+          "session": "python-api-client",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 13.258,
+          "prefixDigest": {
+            "prefix": "1399a3dce58cb47f",
+            "level1": "fbb278d722948fb0",
+            "level2": "d0354d9d51b9bdd3",
+            "level3": "6340eab7783f56c8",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29502
+        },
+        {
+          "session": "python-api-client",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 14.211,
+          "prefixDigest": {
+            "prefix": "702684753d2c3e92",
+            "level1": "fbb278d722948fb0",
+            "level2": "8a0489ebbe727e5c",
+            "level3": "09adcaccd2864b0f",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": false,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29577
+        }
+      ],
+      "ablation_no_volatile_line": [
+        {
+          "session": "js-refund-module",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.843,
+          "prefixDigest": {
+            "prefix": "243010129fac6881",
+            "level1": "fbb278d722948fb0",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "bae5d850d2212b27",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1017,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1263
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 2.207,
+          "prefixDigest": {
+            "prefix": "713c0df1c7c6bb6c",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "24720636acdd38a2",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 1017,
+          "stablePrefixBytes": 365,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1505
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 15.692,
+          "prefixDigest": {
+            "prefix": "1d09fde9b3d1ada7",
+            "level1": "6cebcc6321babdfb",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "a910a2018fdb2e3d",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 1017,
+          "stablePrefixBytes": 364,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30205
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 15.533,
+          "prefixDigest": {
+            "prefix": "243010129fac6881",
+            "level1": "fbb278d722948fb0",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "3fb83d84a7dc7d1b",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 1017,
+          "stablePrefixBytes": 364,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27840,
+          "requestBytes": 30338
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.894,
+          "prefixDigest": {
+            "prefix": "dd58e2615337498f",
+            "level1": "fbb278d722948fb0",
+            "level2": "7e6f538a01edee98",
+            "level3": "9bf1a921a4e59766",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1009,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1205
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 15.242,
+          "prefixDigest": {
+            "prefix": "0260758e8f8740ec",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "7e6f538a01edee98",
+            "level3": "5a26de118cdd4c18",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 1009,
+          "stablePrefixBytes": 357,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29487
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 15.903,
+          "prefixDigest": {
+            "prefix": "236f4e9295e88107",
+            "level1": "6cebcc6321babdfb",
+            "level2": "7e6f538a01edee98",
+            "level3": "66521216ee7f8a56",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 1009,
+          "stablePrefixBytes": 356,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29599
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 15.808,
+          "prefixDigest": {
+            "prefix": "dd58e2615337498f",
+            "level1": "fbb278d722948fb0",
+            "level2": "7e6f538a01edee98",
+            "level3": "ec76dcf9865a4900",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 1009,
+          "stablePrefixBytes": 356,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27416,
+          "requestBytes": 29770
+        },
+        {
+          "session": "js-web-console",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.231,
+          "prefixDigest": {
+            "prefix": "ccdb0a8e6a19e06e",
+            "level1": "fbb278d722948fb0",
+            "level2": "cbc116d6a7c3ee7e",
+            "level3": "b1460ffd6f9fe112",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 991,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1125
+        },
+        {
+          "session": "js-web-console",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 1.067,
+          "prefixDigest": {
+            "prefix": "1034df4ba7db50fb",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "cbc116d6a7c3ee7e",
+            "level3": "c593992399566cb4",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 991,
+          "stablePrefixBytes": 339,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1293
+        },
+        {
+          "session": "js-web-console",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 13.941,
+          "prefixDigest": {
+            "prefix": "0afdb30b1f18bce5",
+            "level1": "6cebcc6321babdfb",
+            "level2": "cbc116d6a7c3ee7e",
+            "level3": "568bc30aa7959aeb",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 991,
+          "stablePrefixBytes": 338,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 28262,
+          "requestBytes": 30390
+        },
+        {
+          "session": "python-api-client",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.321,
+          "prefixDigest": {
+            "prefix": "c3441391e022fab4",
+            "level1": "fbb278d722948fb0",
+            "level2": "dc6feacc3611a724",
+            "level3": "fe684048a08d0929",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 989,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1145
+        },
+        {
+          "session": "python-api-client",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 15.329,
+          "prefixDigest": {
+            "prefix": "f6aad26c93baa986",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "dc6feacc3611a724",
+            "level3": "6340eab7783f56c8",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 989,
+          "stablePrefixBytes": 337,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29428
+        },
+        {
+          "session": "python-api-client",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 14.809,
+          "prefixDigest": {
+            "prefix": "8df2a9b0be513bba",
+            "level1": "6cebcc6321babdfb",
+            "level2": "dc6feacc3611a724",
+            "level3": "09adcaccd2864b0f",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": false
+          },
+          "prefixBytes": 989,
+          "stablePrefixBytes": 336,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 27418,
+          "requestBytes": 29503
+        }
+      ],
+      "ablation_spill": [
+        {
+          "session": "js-refund-module",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.765,
+          "prefixDigest": {
+            "prefix": "5c03352cbb97dcc8",
+            "level1": "fbb278d722948fb0",
+            "level2": "c43cb71bd76f5f05",
+            "level3": "bae5d850d2212b27",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1085,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1331
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 1.464,
+          "prefixDigest": {
+            "prefix": "6f55322039120c23",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "e3ed305d79d2c4be",
+            "level3": "24720636acdd38a2",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1573
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 13.491,
+          "prefixDigest": {
+            "prefix": "38bc36c90167d0d9",
+            "level1": "6cebcc6321babdfb",
+            "level2": "6f1c7d1c604d0f73",
+            "level3": "de65f86aea8e77c9",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22809
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 14.077,
+          "prefixDigest": {
+            "prefix": "bea3282b3475f4ba",
+            "level1": "fbb278d722948fb0",
+            "level2": "33be12bad6a7b3be",
+            "level3": "c2cf9b59485b8da6",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1085,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22942
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.452,
+          "prefixDigest": {
+            "prefix": "819d40cee7d51101",
+            "level1": "fbb278d722948fb0",
+            "level2": "89a5294d97b2b37e",
+            "level3": "9bf1a921a4e59766",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1077,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1273
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 12.761,
+          "prefixDigest": {
+            "prefix": "ad3e303908261bea",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "243ab909ccf0426c",
+            "level3": "808933cf9c55acf6",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22520
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 13.381,
+          "prefixDigest": {
+            "prefix": "c7d95714f2124c75",
+            "level1": "6cebcc6321babdfb",
+            "level2": "0bbc9d16b39c243a",
+            "level3": "5d9d73fea2afade5",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22632
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 13.273,
+          "prefixDigest": {
+            "prefix": "d86b422c4ec83f60",
+            "level1": "fbb278d722948fb0",
+            "level2": "75ab37bb41972f0f",
+            "level3": "bc42da198900ea42",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1077,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22803
+        },
+        {
+          "session": "js-web-console",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.426,
+          "prefixDigest": {
+            "prefix": "92cd5e6f50da9d01",
+            "level1": "fbb278d722948fb0",
+            "level2": "deaeaf7417cacc8b",
+            "level3": "b1460ffd6f9fe112",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1059,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1193
+        },
+        {
+          "session": "js-web-console",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 0.987,
+          "prefixDigest": {
+            "prefix": "c3df9fc256d6f38b",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "31f7663e403b6cbb",
+            "level3": "c593992399566cb4",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1361
+        },
+        {
+          "session": "js-web-console",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 12.148,
+          "prefixDigest": {
+            "prefix": "7a313e0e8fb3fbcb",
+            "level1": "6cebcc6321babdfb",
+            "level2": "4115bc111c1daecd",
+            "level3": "870c3a393b899c1f",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1059,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22568
+        },
+        {
+          "session": "python-api-client",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 0.854,
+          "prefixDigest": {
+            "prefix": "52e131a87f294014",
+            "level1": "fbb278d722948fb0",
+            "level2": "1926fdf52a53ff6f",
+            "level3": "fe684048a08d0929",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1063,
+          "stablePrefixBytes": null,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1219
+        },
+        {
+          "session": "python-api-client",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 13.046,
+          "prefixDigest": {
+            "prefix": "8845e2a4899e9902",
+            "level1": "692ee2d51c9ca28f",
+            "level2": "d0354d9d51b9bdd3",
+            "level3": "2251f258cf8f5019",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22465
+        },
+        {
+          "session": "python-api-client",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 13.454,
+          "prefixDigest": {
+            "prefix": "e6bd85e3664ecf36",
+            "level1": "6cebcc6321babdfb",
+            "level2": "8a0489ebbe727e5c",
+            "level3": "e2649db1cedc1a60",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": true,
+            "level1_changed": true,
+            "level2_changed": true
+          },
+          "prefixBytes": 1063,
+          "stablePrefixBytes": 191,
+          "promptCacheKey": null,
+          "promptCacheKeyAccepted": false,
+          "pinStable": null,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22540
+        }
+      ],
+      "vayex_aligned": [
+        {
+          "session": "js-refund-module",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.854,
+          "prefixDigest": {
+            "prefix": "243010129fac6881",
+            "level1": "fbb278d722948fb0",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "bae5d850d2212b27",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1017,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1315
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 2.316,
+          "prefixDigest": {
+            "prefix": "243010129fac6881",
+            "level1": "fbb278d722948fb0",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "24720636acdd38a2",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 1017,
+          "stablePrefixBytes": 1017,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1557
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 14.457,
+          "prefixDigest": {
+            "prefix": "243010129fac6881",
+            "level1": "fbb278d722948fb0",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "de65f86aea8e77c9",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 1017,
+          "stablePrefixBytes": 1017,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22793
+        },
+        {
+          "session": "js-refund-module",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 14.942,
+          "prefixDigest": {
+            "prefix": "243010129fac6881",
+            "level1": "fbb278d722948fb0",
+            "level2": "6ea8fa4827a9149a",
+            "level3": "c2cf9b59485b8da6",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 1017,
+          "stablePrefixBytes": 1017,
+          "promptCacheKey": "js-refund-module|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22926
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.383,
+          "prefixDigest": {
+            "prefix": "dd58e2615337498f",
+            "level1": "fbb278d722948fb0",
+            "level2": "7e6f538a01edee98",
+            "level3": "9bf1a921a4e59766",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 1009,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1260
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 15.335,
+          "prefixDigest": {
+            "prefix": "dd58e2615337498f",
+            "level1": "fbb278d722948fb0",
+            "level2": "7e6f538a01edee98",
+            "level3": "808933cf9c55acf6",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 1009,
+          "stablePrefixBytes": 1009,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22507
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 14.484,
+          "prefixDigest": {
+            "prefix": "dd58e2615337498f",
+            "level1": "fbb278d722948fb0",
+            "level2": "7e6f538a01edee98",
+            "level3": "5d9d73fea2afade5",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 1009,
+          "stablePrefixBytes": 1009,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22619
+        },
+        {
+          "session": "python-etl-pipeline",
+          "turn": 4,
+          "action": "sent",
+          "latencyMs": 16.159,
+          "prefixDigest": {
+            "prefix": "dd58e2615337498f",
+            "level1": "fbb278d722948fb0",
+            "level2": "7e6f538a01edee98",
+            "level3": "bc42da198900ea42",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 8,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 1009,
+          "stablePrefixBytes": 1009,
+          "promptCacheKey": "python-etl-pipeline|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22790
+        },
+        {
+          "session": "js-web-console",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.293,
+          "prefixDigest": {
+            "prefix": "ccdb0a8e6a19e06e",
+            "level1": "fbb278d722948fb0",
+            "level2": "cbc116d6a7c3ee7e",
+            "level3": "b1460ffd6f9fe112",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 991,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "js-web-console|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1175
+        },
+        {
+          "session": "js-web-console",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 0.872,
+          "prefixDigest": {
+            "prefix": "ccdb0a8e6a19e06e",
+            "level1": "fbb278d722948fb0",
+            "level2": "cbc116d6a7c3ee7e",
+            "level3": "c593992399566cb4",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 3,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 991,
+          "stablePrefixBytes": 991,
+          "promptCacheKey": "js-web-console|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1343
+        },
+        {
+          "session": "js-web-console",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 13.697,
+          "prefixDigest": {
+            "prefix": "ccdb0a8e6a19e06e",
+            "level1": "fbb278d722948fb0",
+            "level2": "cbc116d6a7c3ee7e",
+            "level3": "870c3a393b899c1f",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 7,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 991,
+          "stablePrefixBytes": 991,
+          "promptCacheKey": "js-web-console|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22550
+        },
+        {
+          "session": "python-api-client",
+          "turn": 1,
+          "action": "sent",
+          "latencyMs": 1.205,
+          "prefixDigest": {
+            "prefix": "c3441391e022fab4",
+            "level1": "fbb278d722948fb0",
+            "level2": "dc6feacc3611a724",
+            "level3": "fe684048a08d0929",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 1,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": null,
+          "prefixBytes": 989,
+          "stablePrefixBytes": null,
+          "promptCacheKey": "python-api-client|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 0,
+          "toolOutputBytes": 0,
+          "requestBytes": 1198
+        },
+        {
+          "session": "python-api-client",
+          "turn": 2,
+          "action": "sent",
+          "latencyMs": 13.04,
+          "prefixDigest": {
+            "prefix": "c3441391e022fab4",
+            "level1": "fbb278d722948fb0",
+            "level2": "dc6feacc3611a724",
+            "level3": "2251f258cf8f5019",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 5,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 989,
+          "stablePrefixBytes": 989,
+          "promptCacheKey": "python-api-client|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22444
+        },
+        {
+          "session": "python-api-client",
+          "turn": 3,
+          "action": "sent",
+          "latencyMs": 12.88,
+          "prefixDigest": {
+            "prefix": "c3441391e022fab4",
+            "level1": "fbb278d722948fb0",
+            "level2": "dc6feacc3611a724",
+            "level3": "e2649db1cedc1a60",
+            "levels": {
+              "staticMessages": 1,
+              "semiStaticMessages": 1,
+              "dynamicMessages": 6,
+              "tools": 3
+            },
+            "violations": [],
+            "stable": true
+          },
+          "drift": {
+            "prefix_changed": false,
+            "level1_changed": false,
+            "level2_changed": false
+          },
+          "prefixBytes": 989,
+          "stablePrefixBytes": 989,
+          "promptCacheKey": "python-api-client|openai|chat|-",
+          "promptCacheKeyAccepted": true,
+          "pinStable": true,
+          "toolMessages": 1,
+          "toolOutputBytes": 20480,
+          "requestBytes": 22519
+        }
+      ]
+    }
+  },
+  "axis3": {
+    "definition": "screenOutbound with ambiguousMode block vs pseudonymize on 12 request templates x 12 repeats (plus 2 warmup passes); SLM availability probed on this host (no weights installed). false-block = a sendable request answered 422. raw leak = a raw sentinel value present in a sent body.",
+    "slm": {
+      "available": false,
+      "reason": "runtime_not_installed",
+      "installed": [
+        "Qwen2.5-0.5B-Instruct"
+      ],
+      "runner": false,
+      "deadlineMs": 150
+    },
+    "repeats": 12,
+    "warmupPasses": 2,
+    "corpusSize": 12,
+    "caveats": {
+      "pseudonymizeZeroFalseBlocks": "an ambiguous span is masked and the request is sent instead of being blocked, so a sendable request with only ambiguous spans cannot be false-blocked; hard-secret and verified-high-risk blocking still depends on detection",
+      "nonIndependentRepeats": "repeats of a template reuse the identical synthetic case body, so they are not independent samples; the effective sample size is the 12 distinct templates and repeat counts only expose run-to-run instability (latencies included)",
+      "syntheticInputs": "all request bodies, PII sentinels and fake credentials are synthetic and assembled in this process"
+    },
+    "corpus": [
+      {
+        "id": "ambiguous-rrn-prose",
+        "kind": "ambiguous_benign",
+        "rawSentinels": 1
+      },
+      {
+        "id": "ambiguous-rrn-quoted-code",
+        "kind": "ambiguous_benign",
+        "rawSentinels": 1
+      },
+      {
+        "id": "ambiguous-rrn-code-position",
+        "kind": "ambiguous_benign",
+        "rawSentinels": 1
+      },
+      {
+        "id": "ambiguous-rrn-tool-args",
+        "kind": "ambiguous_benign",
+        "rawSentinels": 1
+      },
+      {
+        "id": "ambiguous-rrn-weak-customer",
+        "kind": "ambiguous_benign",
+        "rawSentinels": 1
+      },
+      {
+        "id": "hard-secret-provider-key",
+        "kind": "hard_secret",
+        "rawSentinels": 1
+      },
+      {
+        "id": "hard-secret-pem",
+        "kind": "hard_secret",
+        "rawSentinels": 1
+      },
+      {
+        "id": "hard-secret-assignment",
+        "kind": "hard_secret",
+        "rawSentinels": 1
+      },
+      {
+        "id": "plain-pii",
+        "kind": "plain_pii",
+        "rawSentinels": 2
+      },
+      {
+        "id": "verified-rrn",
+        "kind": "plain_pii",
+        "rawSentinels": 1
+      },
+      {
+        "id": "ambiguous-low-name",
+        "kind": "ambiguous_low",
+        "rawSentinels": 1
+      },
+      {
+        "id": "benign-code",
+        "kind": "benign_safe",
+        "rawSentinels": 0
+      }
+    ],
+    "results": {
+      "block": {
+        "mode": "block",
+        "requests": 144,
+        "falseBlocks": 60,
+        "sendableRequests": 108,
+        "falseBlockRatePct": 55.56,
+        "hardSecretRequests": 36,
+        "hardSecretBlocked": 36,
+        "hardSecretBlockRatePct": 100,
+        "rawLeakEvents": 0,
+        "rawLeakRatePct": 0,
+        "ambiguousPseudonymizedSpans": 0,
+        "ambiguousPseudonymizedPerAmbiguousRequest": 0,
+        "latencyMs": {
+          "p50": 0.072,
+          "p95": 0.361,
+          "min": 0.027,
+          "max": 1.608,
+          "samples": 144
+        },
+        "perCase": [
+          {
+            "id": "ambiguous-rrn-prose",
+            "kind": "ambiguous_benign",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-quoted-code",
+            "kind": "ambiguous_benign",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-code-position",
+            "kind": "ambiguous_benign",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-tool-args",
+            "kind": "ambiguous_benign",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-weak-customer",
+            "kind": "ambiguous_benign",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "hard-secret-provider-key",
+            "kind": "hard_secret",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "hard-secret-pem",
+            "kind": "hard_secret",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "hard-secret-assignment",
+            "kind": "hard_secret",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "plain-pii",
+            "kind": "plain_pii",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "verified-rrn",
+            "kind": "plain_pii",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-low-name",
+            "kind": "ambiguous_low",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "benign-code",
+            "kind": "benign_safe",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          }
+        ]
+      },
+      "pseudonymize": {
+        "mode": "pseudonymize",
+        "requests": 144,
+        "falseBlocks": 0,
+        "sendableRequests": 108,
+        "falseBlockRatePct": 0,
+        "hardSecretRequests": 36,
+        "hardSecretBlocked": 36,
+        "hardSecretBlockRatePct": 100,
+        "rawLeakEvents": 0,
+        "rawLeakRatePct": 0,
+        "ambiguousPseudonymizedSpans": 60,
+        "ambiguousPseudonymizedPerAmbiguousRequest": 1,
+        "latencyMs": {
+          "p50": 0.096,
+          "p95": 0.286,
+          "min": 0.043,
+          "max": 0.902,
+          "samples": 144
+        },
+        "perCase": [
+          {
+            "id": "ambiguous-rrn-prose",
+            "kind": "ambiguous_benign",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 12,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-quoted-code",
+            "kind": "ambiguous_benign",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 12,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-code-position",
+            "kind": "ambiguous_benign",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 12,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-tool-args",
+            "kind": "ambiguous_benign",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 12,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-rrn-weak-customer",
+            "kind": "ambiguous_benign",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 12,
+            "runs": 12
+          },
+          {
+            "id": "hard-secret-provider-key",
+            "kind": "hard_secret",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "hard-secret-pem",
+            "kind": "hard_secret",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "hard-secret-assignment",
+            "kind": "hard_secret",
+            "blocked": 12,
+            "sent": 0,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "plain-pii",
+            "kind": "plain_pii",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "verified-rrn",
+            "kind": "plain_pii",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "ambiguous-low-name",
+            "kind": "ambiguous_low",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          },
+          {
+            "id": "benign-code",
+            "kind": "benign_safe",
+            "blocked": 0,
+            "sent": 12,
+            "leaks": 0,
+            "ambiguousPseudonymized": 0,
+            "runs": 12
+          }
+        ]
+      }
+    }
+  }
+}
